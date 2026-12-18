@@ -52,6 +52,9 @@ export default function RelationBuilder({
   const [picked, setPicked] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [demoOpen, setDemoOpen] = useState(false);
+  const [demoPw, setDemoPw] = useState("");
+  const [demoErr, setDemoErr] = useState("");
   const [result, setResult] = useState<Submission | null>(state.lastSubmission);
   const label = (id: string) => s.organisms.find((o) => o.id === id)?.label ?? id;
   const placed = new Set(layers.flat());
@@ -101,14 +104,17 @@ export default function RelationBuilder({
   }
 
   /** 시연 발표용: 교사 비밀번호(탭당 한 번)를 확인한 뒤 정답 관계도를 채우고 다음 단계로 넘어간다. */
-  async function demoSolve() {
-    let pw = sessionStorage.getItem(DEMO_PW) ?? "";
+  // window.prompt는 일부 브라우저(앱 내장 브라우저 등)에서 막혀 있어 화면 안 입력칸을 쓴다.
+  async function demoSolve(input?: string) {
+    const pw = (input ?? sessionStorage.getItem(DEMO_PW) ?? "").trim();
     if (!pw) {
-      pw = window.prompt("🎬 시연용 정답 보기\n교사 비밀번호를 입력하세요.")?.trim() ?? "";
-      if (!pw) return;
+      setDemoOpen(true);
+      setDemoErr("");
+      return;
     }
     setBusy(true);
     setMsg("");
+    setDemoErr("");
     try {
       const r = await api<Submission & { reveal: RevealData | null; relations: Relation[] }>("/api/demo-solve", {
         groupId,
@@ -116,6 +122,8 @@ export default function RelationBuilder({
         password: pw,
       });
       sessionStorage.setItem(DEMO_PW, pw);
+      setDemoOpen(false);
+      setDemoPw("");
       setMode("off");
       setPicked(null);
       if (r.reveal) {
@@ -128,7 +136,9 @@ export default function RelationBuilder({
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       sessionStorage.removeItem(DEMO_PW);
-      setMsg((e as Error).message);
+      setDemoOpen(true);
+      setDemoPw("");
+      setDemoErr((e as Error).message);
     } finally {
       setBusy(false);
     }
@@ -211,11 +221,34 @@ export default function RelationBuilder({
         </button>
         <span className="muted small">제출 {state.submissionCount}회</span>
         {!state.solved && (
-          <button className="link small demo-btn" disabled={busy} onClick={demoSolve} title="시연 발표용 · 교사 비밀번호 필요">
+          <button className="link small demo-btn" disabled={busy} onClick={() => demoSolve()} title="시연 발표용 · 교사 비밀번호 필요">
             🎬 정답 보기 (시연용)
           </button>
         )}
       </div>
+      {demoOpen && !state.solved && (
+        <div className="demo-form">
+          <span className="small">🎬 시연용 정답 보기 · 교사 비밀번호</span>
+          <input
+            type="password"
+            autoFocus
+            value={demoPw}
+            onChange={(e) => setDemoPw(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && demoPw.trim() && !busy) demoSolve(demoPw);
+            }}
+            placeholder="교사 비밀번호"
+            aria-label="교사 비밀번호"
+          />
+          <button className="btn primary" type="button" disabled={busy || !demoPw.trim()} onClick={() => demoSolve(demoPw)}>
+            {busy ? "확인 중…" : "정답 보기"}
+          </button>
+          <button className="link small" type="button" onClick={() => setDemoOpen(false)}>
+            취소
+          </button>
+          {demoErr && <span className="error small">{demoErr}</span>}
+        </div>
+      )}
       {result && !state.solved && (
         <div className={`check ${result.isCorrect ? "ok" : "no"}`}>
           {result.isCorrect ? (
