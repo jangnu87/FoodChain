@@ -1,0 +1,379 @@
+// 서버 전용 비즈니스 로직. API 라우트는 이 모듈을 얇게 감싼다.
+import { getScenario, publicScenario, revealData, type Scenario } from "./scenarios";
+import {
+  checkAnswer,
+  direction,
+  runDiscrimination,
+  runLongTerm,
+  sanitizeRelations,
+  type Direction,
+} from "./sim";
+import { store, type AiRow, type ExperimentRow, type GroupRow, type MemoRow } from "./store";
+import { DIAGNOSIS_TYPES, isSafeQuestion, ruleBasedTutor, type DiagnosisType, type TutorExperiment } from "./tutor";
+import { callLLMJson, llmConfigured } from "./llm";
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export function requireScenario(id: unknown): Scenario {
+  const s = getScenario(typeof id === "string" ? id : null);
+  if (!s) throw new ApiError(400, "알 수 없는 시나리오입니다.");
+  return s;
+}
+
+export async function requireGroup(id: unknown): Promise<GroupRow> {
+  if (typeof id !== "string" || !id) throw new ApiError(400, "모둠 정보가 없습니다. 다시 입장해 주세요.");
+  const g = await store().getGroup(id);
+  if (!g) throw new ApiError(404, "등록되지 않은 모둠입니다. 다시 입장해 주세요.");
+  return g;
+}
+
+function labels(s: Scenario): Record<string, string> {
+  return Object.fromEntries(s.organisms.map((o) => [o.id, s.namesPublic ? o.name : o.label]));
+}
+
+function responsesOf(e: ExperimentRow): Record<string, Direction> {
+  return Object.fromEntries(
+    Object.keys(e.after)
+      .filter((id) => id !== e.target)
+      .map((id) => [id, direction(e.before[id], e.after[id])]),
+  );
+}
+
+function toTutorExperiments(rows: ExperimentRow[]): TutorExperiment[] {
+  return rows.map((e) => ({ expNo: e.exp_no, target: e.target, changePct: e.change_pct, responses: responsesOf(e) }));
+}
+
+// ------------------------------------------------------------------ 실험
+export async function simulate(group: GroupRow, s: Scenario, target: unknown, changePct: unknown) {
+  if (typeof target !== "string" || typeof changePct !== "number") throw new ApiError(400, "조작 정보가 올바르지 않습니다.");
+  let r;
+  try {
+    r = runDiscrimination(s, target, changePct);
+  } catch (e) {
+    throw new ApiError(400, (e as Error).message);
+  }
+  const prev = await store().list("experiments", { group_id: group.id, scenario_id: s.id });
+  const row = await store().insert("experiments", {
+    class_code: group.class_code,
+    group_id: group.id,
+    scenario_id: s.id,
+    exp_no: prev.length + 1,
+    target,
+    change_pct: changePct,
+    before: r.before,
+    after: r.after,
+  });
+  return experimentView(row);
+}
+
+export function experimentView(e: ExperimentRow) {
+  return {
+    expNo: e.exp_no,
+    target: e.target,
+    changePct: e.change_pct,
+    before: e.before,
+    after: e.after,
+    createdAt: e.created_at,
+  };
+}
+
+// ------------------------------------------------------------------ 메모
+export async function saveMemo(group: GroupRow, s: Scenario, content: unknown, linked: unknown) {
+  if (typeof content !== "string") throw new ApiError(400, "메모 내용이 없습니다.");
+  const text = content.slice(0, 5000);
+  const prev = await store().list("memos", { group_id: group.id, scenario_id: s.id });
+  const last = prev[prev.length - 1];
+  const links = Array.isArray(linked) ? linked.filter((n): n is number => Number.isInteger(n)).slice(0, 50) : [];
+  if (last && last.content === text && JSON.stringify(last.linked_experiments) === JSON.stringify(links)) {
+    return memoView(last);
+  }
+  const row = await store().insert("memos", {
+    class_code: group.class_code,
+    group_id: group.id,
+    scenario_id: s.id,
+    version: prev.length + 1,
+    content: text,
+    linked_experiments: links,
+  });
+  return memoView(row);
+}
+
+export function memoView(m: MemoRow) {
+  return { version: m.version, content: m.content, linkedExperiments: m.linked_experiments, createdAt: m.created_at };
+}
+
+// ------------------------------------------------------------------ AI 튜터
+const LEVEL_GUIDE: Record<number, string> = {
+  1: "1단계(자기 점검): 학생이 스스로 근거·조건·결론을 다시 보게 하는 열린 질문",
+  2: "2단계(대안 가설·실험 설계): 다른 가능성이나 추가로 필요한 실험을 떠올리게 하는 질문",
+  3: "3단계(구체적 안내): 어떤 생물을 어떻게 조작해 볼지 구체적으로 제안하되 정답 관계는 말하지 않는 질문",
+};
+
+function systemPrompt(s: Scenario, level: number) {
+  return [
+    "너는 고등학교 수학·과학 융합 수업 '미지의 먹이 그물을 찾아라'의 소크라테스식 AI 튜터다.",
+    "학생은 단순화된 교육용 모델에서 한 번에 한 생물의 개체 수만 바꾸고, 한 시기 동안의 직접적인 반응만 관찰해 먹이 관계를 추론한다.",
+    "관계는 포식·피식, 경쟁, 직접 상호작용 없음 세 가지뿐이며 중첩되지 않는다.",
+    "규칙:",
+    "- 절대 정답 관계, 생물의 실제 이름, 생물의 정체를 말하지 않는다.",
+    "- 평서문으로 결론을 알려 주지 말고, 학생이 스스로 생각하도록 질문 1개(2문장 이내, 한국어 존댓말)로 응답한다.",
+    "- 학생의 메모가 실험 기록과 어긋나면 mismatch를 true로 한다.",
+    `- 진단 유형(type)은 다음 중 하나: ${DIAGNOSIS_TYPES.join(", ")}.`,
+    `- 이번 응답의 힌트 단계: ${LEVEL_GUIDE[level]}.`,
+    `- 생물은 ${s.namesPublic ? "이름" : "알파벳 라벨(A~J)"}로만 부른다.`,
+    '출력은 JSON 하나: {"type": "...", "mismatch": true|false, "question": "..."}',
+  ].join("\n");
+}
+
+function userPrompt(s: Scenario, kind: string, memo: string, message: string, exps: TutorExperiment[]) {
+  const L = labels(s);
+  const ko = { up: "증가", down: "감소", none: "변화 없음" } as const;
+  const expLines = exps.length
+    ? exps
+        .map(
+          (e) =>
+            `실험 ${e.expNo}: ${L[e.target]} ${e.changePct > 0 ? "+" : ""}${e.changePct}% → ` +
+            Object.entries(e.responses)
+              .map(([id, d]) => `${L[id]} ${ko[d]}`)
+              .join(", "),
+        )
+        .join("\n")
+    : "(아직 실험 없음)";
+  return [
+    `요청 종류: ${kind === "help" ? "학생의 도움 요청" : "메모 피드백 요청"}`,
+    `실험 기록:\n${expLines}`,
+    `학생 메모:\n${memo || "(비어 있음)"}`,
+    kind === "help" ? `학생 질문:\n${message || "(없음)"}` : "",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+export async function aiTutor(
+  group: GroupRow,
+  s: Scenario,
+  kind: unknown,
+  memo: unknown,
+  message: unknown,
+  wantMore: unknown,
+) {
+  const k = kind === "help" ? "help" : "feedback";
+  const memoText = typeof memo === "string" ? memo.slice(0, 5000) : "";
+  const msg = typeof message === "string" ? message.slice(0, 1000) : "";
+  const cls = await store().getClass(group.class_code);
+  const cap = Math.min(3, Math.max(1, cls.hint_cap)) as 1 | 2 | 3;
+  const exps = toTutorExperiments(await store().list("experiments", { group_id: group.id, scenario_id: s.id }));
+  const L = labels(s);
+
+  const prevLevel = group.hint_level[s.id] ?? 1;
+  const prevFocus = group.last_focus[s.id];
+  const probe = ruleBasedTutor({ kind: k, memo: memoText, message: msg, experiments: exps, labels: L, level: 1 });
+  let level = 1;
+  if (wantMore === true) level = prevLevel + 1;
+  else if (prevFocus && prevFocus === probe.focus) level = prevLevel + 1;
+  level = Math.min(cap, Math.max(1, level)) as 1 | 2 | 3;
+
+  const rule = ruleBasedTutor({
+    kind: k,
+    memo: memoText,
+    message: msg,
+    experiments: exps,
+    labels: L,
+    level: level as 1 | 2 | 3,
+  });
+  let out: { type: DiagnosisType; mismatch: boolean; question: string } = rule;
+  let source: "llm" | "rule" = "rule";
+  if (llmConfigured()) {
+    const llm = await callLLMJson(systemPrompt(s, level), userPrompt(s, k, memoText, msg, exps));
+    const hidden = s.namesPublic ? [] : s.organisms.map((o) => o.name.split("(")[0]);
+    if (
+      llm &&
+      typeof llm.question === "string" &&
+      DIAGNOSIS_TYPES.includes(llm.type as DiagnosisType) &&
+      isSafeQuestion(llm.question, hidden, L)
+    ) {
+      out = { type: llm.type as DiagnosisType, mismatch: llm.mismatch === true, question: llm.question.trim() };
+      source = "llm";
+    }
+  }
+
+  const row = await store().insert("ai_interactions", {
+    class_code: group.class_code,
+    group_id: group.id,
+    scenario_id: s.id,
+    kind: k,
+    input: k === "help" ? msg : memoText,
+    diagnosis: out.type,
+    mismatch: out.mismatch,
+    hint_level: level,
+    focus: rule.focus,
+    question: out.question,
+    source,
+  });
+  await store().updateGroup(group.id, {
+    hint_level: { ...group.hint_level, [s.id]: level },
+    last_focus: { ...group.last_focus, [s.id]: rule.focus },
+  });
+  return { ...aiView(row), cap };
+}
+
+export function aiView(a: AiRow) {
+  return {
+    kind: a.kind,
+    input: a.input,
+    diagnosis: a.diagnosis,
+    mismatch: a.mismatch,
+    level: a.hint_level,
+    question: a.question,
+    source: a.source,
+    createdAt: a.created_at,
+  };
+}
+
+// ------------------------------------------------------------------ 정답 확인
+export async function check(group: GroupRow, s: Scenario, raw: unknown) {
+  const rels = sanitizeRelations(s, raw);
+  if (!rels.length) throw new ApiError(400, "제출할 관계가 없습니다.");
+  const r = checkAnswer(s, rels);
+  await store().insert("submissions", {
+    class_code: group.class_code,
+    group_id: group.id,
+    scenario_id: s.id,
+    relations: rels,
+    correct_count: r.correctCount,
+    wrong_count: r.wrongCount,
+    missing_count: r.missingCount,
+    is_correct: r.isCorrect,
+  });
+  if (r.isCorrect && !group.solved[s.id]) {
+    await store().updateGroup(group.id, { solved: { ...group.solved, [s.id]: true } });
+  }
+  return { ...r, reveal: r.isCorrect ? revealData(s) : null };
+}
+
+// ------------------------------------------------------------------ 장기 실행 (정답 이후)
+export async function longRun(group: GroupRow, s: Scenario, optionKey: unknown, prediction: unknown) {
+  if (!s.longRun) throw new ApiError(400, "이 시나리오에는 장기 실행이 없습니다.");
+  if (!group.solved[s.id]) throw new ApiError(403, "먹이 관계를 모두 밝힌 뒤에 실행할 수 있습니다.");
+  const opt = s.longRun.options.find((o) => o.key === optionKey);
+  if (!opt) throw new ApiError(400, "알 수 없는 실행 옵션입니다.");
+  const pred = typeof prediction === "string" ? prediction.trim().slice(0, 2000) : "";
+  if (pred.length < 5) throw new ApiError(400, "실행 전에 예측을 먼저 적어 주세요.");
+  const result = runLongTerm(s, s.longRun.targetId, opt.changePct);
+  await store().insert("long_runs", {
+    class_code: group.class_code,
+    group_id: group.id,
+    scenario_id: s.id,
+    option_key: opt.key,
+    prediction: pred,
+    result,
+  });
+  return { option: { key: opt.key, label: opt.label }, prediction: pred, result };
+}
+
+// ------------------------------------------------------------------ 리포트
+export async function buildSummary(group: GroupRow, s: Scenario) {
+  const f = { group_id: group.id, scenario_id: s.id };
+  const [exps, memos, ais, subs, runs] = await Promise.all([
+    store().list("experiments", f),
+    store().list("memos", f),
+    store().list("ai_interactions", f),
+    store().list("submissions", f),
+    store().list("long_runs", f),
+  ]);
+  const diagnosisCounts: Record<string, number> = {};
+  for (const a of ais) diagnosisCounts[a.diagnosis] = (diagnosisCounts[a.diagnosis] ?? 0) + 1;
+  const tested = [...new Set(exps.map((e) => e.target))];
+  return {
+    scenarioId: s.id,
+    groupNo: group.group_no,
+    experimentCount: exps.length,
+    testedTargets: tested,
+    untestedTargets: s.organisms.map((o) => o.id).filter((id) => !tested.includes(id)),
+    memoVersions: memos.length,
+    latestMemo: memos[memos.length - 1]?.content ?? "",
+    aiCount: ais.length,
+    helpCount: ais.filter((a) => a.kind === "help").length,
+    mismatchCount: ais.filter((a) => a.mismatch).length,
+    maxHintLevel: ais.reduce((m, a) => Math.max(m, a.hint_level), 0),
+    diagnosisCounts,
+    submissionCount: subs.length,
+    solved: Boolean(group.solved[s.id]),
+    lastSubmission: subs.length
+      ? {
+          correct: subs[subs.length - 1].correct_count,
+          wrong: subs[subs.length - 1].wrong_count,
+          missing: subs[subs.length - 1].missing_count,
+        }
+      : null,
+    longRunPredictions: runs.map((r) => ({ option: r.option_key, prediction: r.prediction })),
+  };
+}
+
+export async function submitReport(group: GroupRow, s: Scenario, reflection: unknown) {
+  const text = typeof reflection === "string" ? reflection.trim().slice(0, 3000) : "";
+  const summary = await buildSummary(group, s);
+  const row = await store().insert("reports", {
+    class_code: group.class_code,
+    group_id: group.id,
+    scenario_id: s.id,
+    summary,
+    reflection: text,
+  });
+  return { summary, reflection: text, createdAt: row.created_at };
+}
+
+// ------------------------------------------------------------------ 모둠 상태 복원
+export async function groupState(group: GroupRow) {
+  const scenarios: Record<string, unknown> = {};
+  for (const id of ["practice", "main"]) {
+    const s = getScenario(id)!;
+    const f = { group_id: group.id, scenario_id: id };
+    const [exps, memos, ais, subs, runs, reports] = await Promise.all([
+      store().list("experiments", f),
+      store().list("memos", f),
+      store().list("ai_interactions", f),
+      store().list("submissions", f),
+      store().list("long_runs", f),
+      store().list("reports", f),
+    ]);
+    const solved = Boolean(group.solved[id]);
+    const lastSub = subs[subs.length - 1];
+    scenarios[id] = {
+      scenario: publicScenario(s),
+      experiments: exps.map(experimentView),
+      memo: memos.length ? memoView(memos[memos.length - 1]) : null,
+      memoVersions: memos.map(memoView),
+      ai: ais.map(aiView),
+      hintLevel: group.hint_level[id] ?? 1,
+      submissionCount: subs.length,
+      lastSubmission: lastSub
+        ? {
+            relations: lastSub.relations,
+            correctCount: lastSub.correct_count,
+            wrongCount: lastSub.wrong_count,
+            missingCount: lastSub.missing_count,
+            isCorrect: lastSub.is_correct,
+          }
+        : null,
+      solved,
+      reveal: solved ? revealData(s) : null,
+      longRuns: solved ? runs.map((r) => ({ option: r.option_key, prediction: r.prediction, result: r.result })) : [],
+      reportCount: reports.length,
+    };
+  }
+  const cls = await store().getClass(group.class_code);
+  return {
+    group: { id: group.id, classCode: group.class_code, groupNo: group.group_no },
+    hintCap: cls.hint_cap,
+    aiMode: llmConfigured() ? "llm" : "rule",
+    scenarios,
+  };
+}

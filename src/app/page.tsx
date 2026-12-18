@@ -1,0 +1,369 @@
+"use client";
+import Link from "next/link";
+
+import { useCallback, useEffect, useState } from "react";
+import Simulator from "@/components/Simulator";
+import RelationBuilder from "@/components/RelationBuilder";
+import { AiPanel, MemoPad } from "@/components/ResearchNotes";
+import RevealPanel from "@/components/RevealPanel";
+import {
+  api,
+  MODEL_ASSUMPTIONS,
+  type GroupState,
+  type Memo,
+  type Relation,
+  type ScenarioState,
+} from "@/components/client";
+
+const LS_GROUP = "fw:group";
+const relKey = (g: string, s: string) => `fw:rels:${g}:${s}`;
+
+function Assumptions({ compact = false }: { compact?: boolean }) {
+  const a = MODEL_ASSUMPTIONS;
+  return (
+    <div className={`assumptions${compact ? " compact" : ""}`}>
+      <p>{a.intro}</p>
+      <p>{a.lead}</p>
+      <ol>
+        {a.conditions.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ol>
+      <p>{a.purpose}</p>
+      <p>{a.teacher}</p>
+      <p className="caveat">⚠ {a.caveat}</p>
+    </div>
+  );
+}
+
+function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
+  const [classCode, setClassCode] = useState("");
+  const [groupNo, setGroupNo] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function join(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      onJoined(await api<GroupState>("/api/join", { classCode, groupNo: Number(groupNo) }));
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="join">
+      <div className="join-card">
+        <div className="join-emoji">🕸️🔍</div>
+        <h1>미지의 먹이 그물을 찾아라</h1>
+        <p className="muted">명제와 증거로 먹이 관계를 추론하는 수학·과학 융합 탐구</p>
+        <form onSubmit={join}>
+          <label>
+            학급 코드 <span className="muted small">(선생님이 알려 준 코드, 없으면 비워 두세요)</span>
+            <input value={classCode} onChange={(e) => setClassCode(e.target.value)} placeholder="예: 2-3" maxLength={20} />
+          </label>
+          <label>
+            조 번호
+            <input
+              value={groupNo}
+              onChange={(e) => setGroupNo(e.target.value.replace(/[^0-9]/g, ""))}
+              placeholder="예: 3"
+              inputMode="numeric"
+              required
+              autoFocus
+            />
+          </label>
+          {error && <p className="error">{error}</p>}
+          <button className="btn primary big" disabled={busy || !groupNo}>
+            {busy ? "입장 중…" : "탐구 시작하기"}
+          </button>
+        </form>
+        <Link className="muted small" href="/teacher">
+          교사용 대시보드 →
+        </Link>
+      </div>
+    </main>
+  );
+}
+
+function Briefing({ state, groupNo, onStart }: { state: ScenarioState; groupNo: number; onStart: () => void }) {
+  const s = state.scenario;
+  return (
+    <main className="briefing">
+      <div className="briefing-card">
+        <span className="pill">
+          {groupNo}조 · {s.session}
+        </span>
+        <h1 className="mission-title">🚨 {s.missionTitle}</h1>
+        {s.mission.map((m) => (
+          <p key={m} className="mission-text">
+            {m}
+          </p>
+        ))}
+        <h2>📐 이 시뮬레이터의 약속 (모델의 가정)</h2>
+        <Assumptions />
+        <button className="btn primary big" onClick={onStart}>
+          생태 조사 연구원으로 탐구 시작! →
+        </button>
+      </div>
+    </main>
+  );
+}
+
+interface ReportSummary {
+  experimentCount: number;
+  memoVersions: number;
+  aiCount: number;
+  submissionCount: number;
+  solved: boolean;
+}
+
+function ReportPanel({ groupId, state, onSubmitted }: { groupId: string; state: ScenarioState; onSubmitted: () => void }) {
+  const [reflection, setReflection] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<ReportSummary | null>(null);
+  const [error, setError] = useState("");
+
+  async function submit() {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<{ summary: ReportSummary }>("/api/report", { groupId, scenarioId: state.scenario.id, reflection });
+      setDone(r.summary);
+      onSubmitted();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card">
+      <header className="card-head">
+        <h2>📤 선생님께 리포트 제출</h2>
+        <span className="muted small">제출 {state.reportCount}회</span>
+      </header>
+      <p className="muted small">
+        실험 기록, 메모 변화, AI와의 대화, 관계도 제출 결과가 자동으로 정리되어 함께 제출됩니다. 탐구를 돌아보며 한두 문장을 덧붙여 주세요.
+      </p>
+      <textarea
+        className="memo"
+        rows={3}
+        value={reflection}
+        onChange={(e) => setReflection(e.target.value)}
+        placeholder="예) 한 방향 실험만으로는 포식 관계와 경쟁 관계를 구분할 수 없다는 것을 알게 되었다. …"
+      />
+      <div className="submit-row">
+        <button className="btn primary" disabled={busy} onClick={submit}>
+          {busy ? "제출 중…" : "리포트 제출"}
+        </button>
+        {error && <span className="error">{error}</span>}
+      </div>
+      {done && (
+        <div className="check ok">
+          제출 완료! 실험 {done.experimentCount}회 · 메모 {done.memoVersions}개 버전 · AI 대화 {done.aiCount}회 · 관계도 제출{" "}
+          {done.submissionCount}회 · {done.solved ? "먹이 관계 해결 ✅" : "진행 중"}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function applyMemo(s: ScenarioState, m: Memo): ScenarioState {
+  const exists = s.memoVersions.some((v) => v.version === m.version);
+  return { ...s, memo: m, memoVersions: exists ? s.memoVersions : [...s.memoVersions, m] };
+}
+
+export default function Home() {
+  const [phase, setPhase] = useState<"loading" | "join" | "brief" | "work">("loading");
+  const [gs, setGs] = useState<GroupState | null>(null);
+  const [sid, setSid] = useState<"main" | "practice">("main");
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [linked, setLinked] = useState<Record<string, number[]>>({});
+  const [rels, setRels] = useState<Record<string, Relation[]>>({});
+  const [showRules, setShowRules] = useState(false);
+
+  const adopt = useCallback((g: GroupState, resumed: boolean) => {
+    setGs(g);
+    localStorage.setItem(LS_GROUP, g.group.id);
+    const d: Record<string, string> = {};
+    const l: Record<string, number[]> = {};
+    const r: Record<string, Relation[]> = {};
+    for (const [id, st] of Object.entries(g.scenarios)) {
+      d[id] = st.memo?.content ?? "";
+      l[id] = st.memo?.linkedExperiments ?? [];
+      let saved: Relation[] | null = null;
+      try {
+        saved = JSON.parse(localStorage.getItem(relKey(g.group.id, id)) ?? "null");
+      } catch {
+        saved = null;
+      }
+      r[id] = saved ?? (Array.isArray(st.lastSubmission?.relations) ? (st.lastSubmission.relations as Relation[]) : []);
+    }
+    setDrafts(d);
+    setLinked(l);
+    setRels(r);
+    const anyActivity = Object.values(g.scenarios).some((st) => st.experiments.length > 0);
+    setPhase(resumed && anyActivity ? "work" : "brief");
+  }, []);
+
+  useEffect(() => {
+    const id = localStorage.getItem(LS_GROUP);
+    const p = id ? api<GroupState>(`/api/group?groupId=${encodeURIComponent(id)}`) : Promise.reject(new Error("no group"));
+    p.then((g) => adopt(g, true)).catch(() => {
+      localStorage.removeItem(LS_GROUP);
+      setPhase("join");
+    });
+  }, [adopt]);
+
+  const patch = useCallback(
+    (scenarioId: string, fn: (s: ScenarioState) => ScenarioState) =>
+      setGs((g) => (g ? { ...g, scenarios: { ...g.scenarios, [scenarioId]: fn(g.scenarios[scenarioId]) } } : g)),
+    [],
+  );
+
+  if (phase === "loading") return <main className="center muted">불러오는 중…</main>;
+  if (phase === "join" || !gs) return <JoinScreen onJoined={(g) => adopt(g, false)} />;
+  if (phase === "brief") return <Briefing state={gs.scenarios.main} groupNo={gs.group.groupNo} onStart={() => setPhase("work")} />;
+
+  const st = gs.scenarios[sid];
+  const groupId = gs.group.id;
+
+  const setRelations = (r: Relation[]) => {
+    setRels((o) => ({ ...o, [sid]: r }));
+    localStorage.setItem(relKey(groupId, sid), JSON.stringify(r));
+  };
+
+  const saveMemo = async () => {
+    const content = drafts[sid] ?? "";
+    if (!content.trim()) return;
+    const m = await api<Memo>("/api/memo", { groupId, scenarioId: sid, content, linkedExperiments: linked[sid] ?? [] });
+    patch(sid, (s) => applyMemo(s, m));
+  };
+
+  const mainSolved = sid === "main" && st.solved;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          🕸️ <b>미지의 먹이 그물을 찾아라</b>
+          <span className="pill">
+            {gs.group.classCode !== "default" ? `${gs.group.classCode} · ` : ""}
+            {gs.group.groupNo}조
+          </span>
+        </div>
+        <nav className="tabs">
+          <button className={sid === "practice" ? "active" : ""} onClick={() => setSid("practice")}>
+            1차시 연습 {gs.scenarios.practice.solved && "✅"}
+          </button>
+          <button className={sid === "main" ? "active" : ""} onClick={() => setSid("main")}>
+            2차시 본 탐구 {gs.scenarios.main.solved && "✅"}
+          </button>
+        </nav>
+        <div className="topbar-right">
+          <button className="link small" onClick={() => setShowRules(!showRules)}>
+            모델의 가정
+          </button>
+          <button
+            className="link small"
+            onClick={() => {
+              localStorage.removeItem(LS_GROUP);
+              setGs(null);
+              setPhase("join");
+            }}
+          >
+            나가기
+          </button>
+        </div>
+      </header>
+
+      {showRules && (
+        <div className="rules-pop">
+          <Assumptions compact />
+          <button className="btn" onClick={() => setShowRules(false)}>
+            닫기
+          </button>
+        </div>
+      )}
+
+      <section className={`mission-banner${mainSolved ? " solved" : ""}`}>
+        <b>{mainSolved ? "🐸 미션 완료: 사라지고 있던 D의 정체를 밝혀냈습니다!" : `🚨 ${st.scenario.missionTitle}`}</b>
+        <p>
+          {mainSolved
+            ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하고, D가 사라지면 어떤 일이 일어날지 장기 실행으로 예측해 보세요."
+            : st.scenario.mission[st.scenario.mission.length - 1]}
+        </p>
+      </section>
+
+      <div className="layout">
+        <div className="col-main">
+          {st.solved && st.reveal && (
+            <RevealPanel
+              key={`reveal-${sid}`}
+              groupId={groupId}
+              state={st}
+              onLongRun={(r) => patch(sid, (s) => ({ ...s, longRuns: [...s.longRuns, r] }))}
+            />
+          )}
+          <Simulator
+            key={`sim-${sid}`}
+            groupId={groupId}
+            state={st}
+            onExperiment={(e) => patch(sid, (s) => ({ ...s, experiments: [...s.experiments, e] }))}
+          />
+          <RelationBuilder
+            key={`rel-${sid}`}
+            groupId={groupId}
+            state={st}
+            relations={rels[sid] ?? []}
+            setRelations={setRelations}
+            onChecked={(r) =>
+              patch(sid, (s) => ({
+                ...s,
+                submissionCount: s.submissionCount + 1,
+                lastSubmission: r,
+                solved: s.solved || r.isCorrect,
+                reveal: r.reveal ?? s.reveal,
+              }))
+            }
+          />
+        </div>
+        <aside className="col-side">
+          <MemoPad
+            key={`memo-${sid}`}
+            groupId={groupId}
+            state={st}
+            draft={drafts[sid] ?? ""}
+            setDraft={(v) => setDrafts((o) => ({ ...o, [sid]: v }))}
+            linked={linked[sid] ?? []}
+            setLinked={(v) => setLinked((o) => ({ ...o, [sid]: v }))}
+            onSaved={(m) => patch(sid, (s) => applyMemo(s, m))}
+          />
+          <AiPanel
+            key={`ai-${sid}`}
+            groupId={groupId}
+            state={st}
+            hintCap={gs.hintCap}
+            aiMode={gs.aiMode}
+            memo={drafts[sid] ?? ""}
+            onAi={(m) => patch(sid, (s) => ({ ...s, ai: [...s.ai, m], hintLevel: m.level }))}
+            ensureMemoSaved={saveMemo}
+          />
+          <ReportPanel
+            key={`report-${sid}`}
+            groupId={groupId}
+            state={st}
+            onSubmitted={() => patch(sid, (s) => ({ ...s, reportCount: s.reportCount + 1 }))}
+          />
+        </aside>
+      </div>
+      <footer className="foot muted small">⚠ {MODEL_ASSUMPTIONS.caveat}</footer>
+    </div>
+  );
+}
