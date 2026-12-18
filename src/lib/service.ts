@@ -371,6 +371,8 @@ export async function saveRecoveryLog(
 ) {
   const focusId = s.focus?.id;
   if (!s.conservation || !focusId) throw new ApiError(400, "이 생태계에는 D 회복 탐구가 없습니다.");
+  if (!group.solved[s.id] && !(await classRevealed(group)))
+    throw new ApiError(403, "먹이 그물을 완성한 뒤에 D 회복 탐구를 할 수 있어요.");
   const hyp = typeof hypothesis === "string" ? hypothesis.trim().slice(0, 1000) : "";
   if (hyp.length < 5) throw new ApiError(400, "가설을 먼저 적어 주세요.");
   if (typeof verdict !== "string" || !(verdict in RECOVERY_VERDICTS)) throw new ApiError(400, "결론을 골라 주세요.");

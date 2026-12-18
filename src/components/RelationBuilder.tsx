@@ -13,6 +13,7 @@ const endA = (r: Relation) => (r.type === "eats" ? r.predator : r.a);
 const endB = (r: Relation) => (r.type === "eats" ? r.prey : r.b);
 
 const layoutKey = (g: string, s: string) => `fw:layout:${g}:${s}`;
+const DEMO_PW = "fw:demo-pw";
 
 function loadLayout(groupId: string, scenarioId: string, count: number, ids: string[]): BoardLayout {
   const empty: BoardLayout = Array.from({ length: count }, () => []);
@@ -99,6 +100,40 @@ export default function RelationBuilder({
     }
   }
 
+  /** 시연 발표용: 교사 비밀번호(탭당 한 번)를 확인한 뒤 정답 관계도를 채우고 다음 단계로 넘어간다. */
+  async function demoSolve() {
+    let pw = sessionStorage.getItem(DEMO_PW) ?? "";
+    if (!pw) {
+      pw = window.prompt("🎬 시연용 정답 보기\n교사 비밀번호를 입력하세요.")?.trim() ?? "";
+      if (!pw) return;
+    }
+    setBusy(true);
+    setMsg("");
+    try {
+      const r = await api<Submission & { reveal: RevealData | null; relations: Relation[] }>("/api/demo-solve", {
+        groupId,
+        scenarioId: s.id,
+        password: pw,
+      });
+      sessionStorage.setItem(DEMO_PW, pw);
+      setMode("off");
+      setPicked(null);
+      if (r.reveal) {
+        const orgs = r.reveal.organisms;
+        setLayers(Array.from({ length: layerCount }, (_, i) => orgs.filter((o) => Math.min(o.level, layerCount) === i + 1).map((o) => o.id)));
+      }
+      setRelations(r.relations);
+      setResult(r);
+      onChecked(r);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    } catch (e) {
+      sessionStorage.removeItem(DEMO_PW);
+      setMsg((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="card">
       <header className="card-head">
@@ -175,6 +210,11 @@ export default function RelationBuilder({
           {state.solved ? "모든 관계를 밝혔습니다 🎉" : busy ? "확인 중…" : "관계도 제출하고 확인하기"}
         </button>
         <span className="muted small">제출 {state.submissionCount}회</span>
+        {!state.solved && (
+          <button className="link small demo-btn" disabled={busy} onClick={demoSolve} title="시연 발표용 · 교사 비밀번호 필요">
+            🎬 정답 보기 (시연용)
+          </button>
+        )}
       </div>
       {result && !state.solved && (
         <div className={`check ${result.isCorrect ? "ok" : "no"}`}>

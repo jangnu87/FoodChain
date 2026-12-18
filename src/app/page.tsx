@@ -387,15 +387,9 @@ export default function Home() {
   const conservation = st.scenario.conservation && Boolean(focusId);
   const mainSolved = Boolean(focusId) && st.solved;
   const revealed = Boolean(focusId) && Boolean(st.reveal);
-  const raisedD =
-    !!focusId &&
-    conservation &&
-    st.experiments.some((e) => {
-      if (e.target === focusId) return false;
-      const ser = e.series?.[focusId];
-      const v = ser ? ser[ser.length - 1] : e.after[focusId];
-      return v > e.before[focusId] + 0.5;
-    });
+  const focusName =
+    st.reveal?.organisms.find((o) => o.id === focusId)?.name ?? "D";
+  const raisedD = (st.recoveryLogs ?? []).some((l) => l.focusPct > 0.5);
 
   return (
     <div className="app">
@@ -455,8 +449,8 @@ export default function Home() {
         <b>
           {revealed
             ? conservation
-              ? "🐸 D의 정체가 공개되었습니다 — 이제 D를 지킬 방법을 찾아요!"
-              : "🐸 D의 정체가 공개되었습니다"
+              ? `🐸 D의 정체는 ${focusName}입니다! — 이제 ${focusName}를 지킬 방법을 찾아요`
+              : `🐸 D의 정체는 ${focusName}입니다!`
             : `🚨 ${st.scenario.missionTitle}`}
         </b>
         {conservation && (
@@ -464,15 +458,15 @@ export default function Home() {
             <li className={st.solved ? "done" : revealed ? "" : "active"}>
               ① 먹이 관계 밝히기 {st.solved && "✅"}
             </li>
-            <li className={raisedD ? "done" : "active"}>
-              ② D 회복 방법 실험 {raisedD && "✅"}
+            <li className={raisedD ? "done" : revealed ? "active" : ""}>
+              ② 정체 공개 · D 회복 탐구 {raisedD && "✅"}
             </li>
             <li
               className={
                 st.discussions.length > 0 ? "done" : revealed ? "active" : ""
               }
             >
-              ③ 정체 공개 · 모둠 토의 {st.discussions.length > 0 && "✅"}
+              ③ 모둠 토의 {st.discussions.length > 0 && "✅"}
             </li>
           </ol>
         )}
@@ -504,6 +498,21 @@ export default function Home() {
                   discussions: [...s.discussions, text],
                 }))
               }
+              recovery={
+                conservation && (
+                  <RecoveryLab
+                    key={`rl-${sid}`}
+                    groupId={groupId}
+                    state={st}
+                    onSaved={(log) =>
+                      patch(sid, (s) => ({
+                        ...s,
+                        recoveryLogs: [...(s.recoveryLogs ?? []), log],
+                      }))
+                    }
+                  />
+                )
+              }
             />
           )}
           <Simulator
@@ -514,19 +523,6 @@ export default function Home() {
               patch(sid, (s) => ({ ...s, experiments: [...s.experiments, e] }))
             }
           />
-          {conservation && (
-            <RecoveryLab
-              key={`rl-${sid}`}
-              groupId={groupId}
-              state={st}
-              onSaved={(log) =>
-                patch(sid, (s) => ({
-                  ...s,
-                  recoveryLogs: [...(s.recoveryLogs ?? []), log],
-                }))
-              }
-            />
-          )}
           <RelationBuilder
             key={`rel-${sid}`}
             groupId={groupId}

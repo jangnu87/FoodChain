@@ -356,3 +356,6 @@ textarea.memo { width: 100%; resize: vertical; min-height: 70px; line-height: 1.
   .no-print { display: none !important; }
 }
 .teacher-table .btn { white-space: nowrap; padding: 4px 10px; font-size: 0.82rem; }
+.reveal .recovery-lab { margin: 18px 0; box-shadow: none; }
+.submit-row .demo-btn { margin-left: auto; opacity: 0.75; }
+.submit-row .demo-btn:hover { opacity: 1; }

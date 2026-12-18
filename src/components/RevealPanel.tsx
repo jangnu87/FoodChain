@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import FoodWebGraph from "./FoodWebGraph";
 import More from "./More";
 import { api, changeLabel, withSubjectParticle, type LongRunResult, type RevealData, type ScenarioState } from "./client";
@@ -181,11 +181,14 @@ export default function RevealPanel({
   state,
   onLongRun,
   onDiscussion,
+  recovery,
 }: {
   groupId: string;
   state: ScenarioState;
   onLongRun: (r: LongRunResult) => void;
   onDiscussion: (text: string) => void;
+  /** 먹이 그물을 밝힌 뒤에 나오는 D 회복 탐구 카드 */
+  recovery?: ReactNode;
 }) {
   const reveal = state.reveal!;
   const focus = reveal.focus;
@@ -305,6 +308,8 @@ export default function RevealPanel({
           <p className="muted small">※ {focus.sourceNote}</p>
         </div>
       )}
+
+      {recovery}
 
       {s.longRunOptions.length > 0 && (
         <div className="longrun">

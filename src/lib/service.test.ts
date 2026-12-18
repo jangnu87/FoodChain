@@ -1,17 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SCENARIOS } from "./scenarios";
-import { groupState, saveRecoveryLog, simulate } from "./service";
+import { check, groupState, requireGroup, saveRecoveryLog, simulate } from "./service";
 import { store } from "./store";
 
-test("D 회복 탐구 기록: 실험 결과를 서버에서 계산해 저장하고 모둠 상태에 복원한다", async () => {
+test("D 회복 탐구 기록: 먹이 그물을 맞힌 뒤에만 저장되고, 실험 결과를 서버에서 계산해 저장하고 모둠 상태에 복원한다", async () => {
   const s = SCENARIOS.main;
   const focusId = s.focus!.id;
   const group = await store().joinGroup("9-9", 1, "홍길동");
   const target = s.organisms.find((o) => o.id !== focusId)!.id;
   const e = await simulate(group, s, target, s.allowedChanges[0]);
 
-  const log = await saveRecoveryLog(group, s, "이 생물을 바꾸면 D가 늘 것이다", e.expNo, "support", "홍길동");
+  await assert.rejects(saveRecoveryLog(group, s, "먹이 그물을 풀기 전의 가설", e.expNo, "support"), /먹이 그물을 완성한 뒤/);
+  await check(group, s, s.relations);
+  const solved = await requireGroup(group.id);
+
+  const log = await saveRecoveryLog(solved, s, "이 생물을 바꾸면 D가 늘 것이다", e.expNo, "support", "홍길동");
   assert.equal(log.target, target);
   assert.equal(log.verdictText, "가설이 맞았다");
   assert.equal(log.focusBefore, e.before[focusId]);
