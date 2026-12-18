@@ -46,6 +46,8 @@ export function parseStudentId(
 export interface ClassRow {
   code: string;
   hint_cap: number;
+  /** 교사가 학급 전체에 생물의 정체를 공개했는지 */
+  revealed?: boolean;
   created_at: string;
 }
 
@@ -131,6 +133,7 @@ export const DEFAULT_HINT_CAP = 2;
 interface Store {
   getClass(code: string): Promise<ClassRow>;
   setHintCap(code: string, cap: number): Promise<void>;
+  setRevealed(code: string, revealed: boolean): Promise<void>;
   joinGroup(
     classCode: string,
     groupNo: number,
@@ -181,7 +184,7 @@ const memoryStore: Store = {
     const db = memoryDb();
     let c = db.classes.get(code);
     if (!c) {
-      c = { code, hint_cap: DEFAULT_HINT_CAP, created_at: now() };
+      c = { code, hint_cap: DEFAULT_HINT_CAP, revealed: false, created_at: now() };
       db.classes.set(code, c);
     }
     return { ...c };
@@ -189,6 +192,10 @@ const memoryStore: Store = {
   async setHintCap(code, cap) {
     const c = await this.getClass(code);
     memoryDb().classes.set(code, { ...c, hint_cap: cap });
+  },
+  async setRevealed(code, revealed) {
+    const c = await this.getClass(code);
+    memoryDb().classes.set(code, { ...c, revealed });
   },
   async joinGroup(classCode, groupNo, name) {
     const db = memoryDb();
@@ -288,6 +295,12 @@ function supabaseStore(client: SupabaseClient): Store {
       await this.getClass(code);
       must(
         await client.from("classes").update({ hint_cap: cap }).eq("code", code),
+      );
+    },
+    async setRevealed(code, revealed) {
+      await this.getClass(code);
+      must(
+        await client.from("classes").update({ revealed }).eq("code", code),
       );
     },
     async joinGroup(classCode, groupNo, name) {

@@ -6,6 +6,7 @@
 create table if not exists classes (
   code text primary key,
   hint_cap int not null default 2,
+  revealed boolean not null default false,   -- 교사가 학급 전체에 생물의 정체를 공개했는지
   created_at timestamptz not null default now()
 );
 
@@ -117,3 +118,6 @@ end $$;
 grant usage on schema public to service_role;
 grant select, insert, update, delete on all tables in schema public to service_role;
 grant usage, select on all sequences in schema public to service_role;
+
+-- 멸종위기종 회복 탐구 업데이트: 기존 DB에는 아래 한 줄만 추가로 실행하세요.
+alter table classes add column if not exists revealed boolean not null default false;

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PopulationChart from "./PopulationChart";
+import { BIG_CHANGE_PCT, fmtPct, impactAt } from "@/lib/recovery";
 import { api, changeLabel, dir, DIR_SYMBOL, DIR_TEXT, type Experiment, type ScenarioState } from "./client";
 
 export default function Simulator({
@@ -19,7 +20,7 @@ export default function Simulator({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [viewNo, setViewNo] = useState<number | null>(null);
-  const [tab, setTab] = useState<"result" | "graph" | "matrix">("result");
+  const [tab, setTab] = useState<"result" | "graph" | "matrix" | "recovery">("result");
   const [period, setPeriod] = useState(1);
 
   const exps = state.experiments;
@@ -52,6 +53,14 @@ export default function Simulator({
       setBusy(false);
     }
   }
+
+  const focusId = s.focusId;
+  const base = Object.fromEntries(s.organisms.map((o) => [o.id, o.N]));
+  const seriesOf = (e: Experiment) =>
+    e.series ??
+    Object.fromEntries(s.organisms.map((o) => [o.id, [valueAt(e, o.id, 0), e.after[o.id]]]));
+  const impact = (e: Experiment, p: number) => impactAt(seriesOf(e), base, e.target, focusId!, p);
+  const names = (ids: string[]) => (ids.length ? ids.map(label).join(", ") : "없음");
 
   // 생물별 최신 실험만 모은 요약표
   const latestByTarget = new Map<string, Experiment>();
@@ -106,6 +115,11 @@ export default function Simulator({
             <button className={tab === "matrix" ? "active" : ""} onClick={() => setTab("matrix")}>
               결과 모아 보기
             </button>
+            {focusId && (
+              <button className={tab === "recovery" ? "active" : ""} onClick={() => setTab("recovery")}>
+                🐸 {label(focusId)} 회복 작전
+              </button>
+            )}
           </div>
 
           <div className="period-row">
@@ -130,6 +144,89 @@ export default function Simulator({
               ⚠️ 두 번째 시기부터는 다른 생물을 거친 <b>간접 영향</b>이 섞여 있어요. 두 생물이 직접 관계인지 판별할 때는 <b>한 시기 뒤</b> 결과를
               근거로 삼으세요.
             </p>
+          )}
+
+          {focusId && shown && tab !== "matrix" && tab !== "recovery" && (() => {
+            const p = Math.min(period, maxPeriod);
+            const im = impact(shown, p);
+            const fN = base[focusId];
+            const fNow = valueAt(shown, focusId, p);
+            const selfTarget = shown.target === focusId;
+            return (
+              <div className={`focus-watch ${im.focusPct > 0.5 ? "up" : im.focusPct < -0.5 ? "down" : ""}`}>
+                <div>
+                  <b>🐸 {label(focusId)} 관찰</b>{" "}
+                  <span className="muted small">(실험 {String(shown.expNo).padStart(2, "0")} · {periodText(p)})</span>
+                </div>
+                <div className="focus-watch-row">
+                  <span>
+                    {label(focusId)}: {fN.toLocaleString()} → <b>{fNow.toLocaleString()}</b>{" "}
+                    <b className={im.focusPct > 0.5 ? "up" : im.focusPct < -0.5 ? "down" : ""}>({fmtPct(im.focusPct)})</b>
+                    {selfTarget && <span className="tag">직접 조작</span>}
+                  </span>
+                  <span>
+                    생태계 흔들림: 나머지 생물 평균 <b>±{Math.round(im.avgShiftPct)}%</b>
+                  </span>
+                  <span>
+                    {BIG_CHANGE_PCT}% 이상 감소: <b className={im.bigDrops.length ? "down" : ""}>{names(im.bigDrops)}</b>
+                  </span>
+                </div>
+                <p className="muted small">
+                  이 조작은 {label(focusId)}의 회복에 도움이 될까요? 다른 생물에게는 어떤 영향을 주나요? 연구 노트에 <b>가설</b>과 <b>실험 결과</b>로 기록해 보세요.
+                </p>
+              </div>
+            );
+          })()}
+
+          {tab === "recovery" && focusId && (
+            <div>
+              <p className="result-title">
+                <b>🐸 {label(focusId)} 회복 작전</b> · 지금까지의 실험이 {label(focusId)}와(과) 생태계 전체에 준 영향
+              </p>
+              <div className="table-wrap">
+                <table className="result-table recovery-table">
+                  <thead>
+                    <tr>
+                      <th>실험</th>
+                      <th>조작</th>
+                      <th>{label(focusId)} · 한 시기 뒤</th>
+                      <th>{label(focusId)} · {maxPeriod}시기 뒤</th>
+                      <th>생태계 흔들림</th>
+                      <th>{BIG_CHANGE_PCT}% 이상 감소</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {exps.map((e) => {
+                      const one = impact(e, 1);
+                      const last = impact(e, maxPeriod);
+                      const good = last.focusPct > 0.5;
+                      return (
+                        <tr key={e.expNo} className={good ? "row-good" : ""}>
+                          <td>{String(e.expNo).padStart(2, "0")}</td>
+                          <td>
+                            {label(e.target)} {changeLabel(e.changePct)}
+                            {e.target === focusId && <span className="tag">직접</span>}
+                          </td>
+                          <td className={one.focusPct > 0.5 ? "up" : one.focusPct < -0.5 ? "down" : "none"}>{fmtPct(one.focusPct)}</td>
+                          <td className={good ? "up" : last.focusPct < -0.5 ? "down" : "none"}>
+                            {fmtPct(last.focusPct)} {good && "🌱"}
+                          </td>
+                          <td>±{Math.round(last.avgShiftPct)}%</td>
+                          <td className={last.bigDrops.length ? "down" : ""}>{names(last.bigDrops)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <p className="muted small">
+                🌱 = {maxPeriod}시기 뒤 {label(focusId)}가 늘어난 조작 · 생태계 흔들림 = {label(focusId)}와 조작한 생물을 뺀 나머지 생물의 평균 변화율(원래 개체 수 대비)
+              </p>
+              <p className="reflect">
+                💬 {label(focusId)}를 늘리는 방법은 몇 가지인가요? 그중 다른 생물을 가장 덜 흔드는 방법은 무엇인가요? 한 시기 뒤와 {maxPeriod}시기 뒤의 결과가
+                다르다면 그 이유를 먹이 관계로 설명할 수 있나요?
+              </p>
+            </div>
           )}
 
           {tab === "result" && shown && (
@@ -236,7 +333,7 @@ export default function Simulator({
             <ol>
               {[...exps].reverse().map((e) => (
                 <li key={e.expNo}>
-                  <button className={`link${shown?.expNo === e.expNo && tab !== "matrix" ? " active" : ""}`} onClick={() => { setViewNo(e.expNo); if (tab === "matrix") setTab("result"); }}>
+                  <button className={`link${shown?.expNo === e.expNo && tab !== "matrix" && tab !== "recovery" ? " active" : ""}`} onClick={() => { setViewNo(e.expNo); if (tab === "matrix" || tab === "recovery") setTab("result"); }}>
                     EXP-{String(e.expNo).padStart(2, "0")} · {label(e.target)} {changeLabel(e.changePct)}
                   </button>
                 </li>

@@ -29,6 +29,8 @@ export interface TutorInput {
   experiments: TutorExperiment[];
   labels: Record<string, string>; // id -> 학생에게 보이는 라벨
   level: 1 | 2 | 3;
+  /** 보전 대상(멸종위기종) id — 회복 전략 질문에 사용 */
+  focusId?: string;
 }
 
 export interface TutorOutput {
@@ -183,6 +185,24 @@ export function ruleBasedTutor(input: TutorInput): TutorOutput {
   const untested = Object.keys(input.labels).filter((id) => !tested.has(id));
   const pick = (qs: [string, string, string]) => qs[level - 1];
 
+  // 0-1. 멸종위기종 회복 방법 질문
+  if (input.kind === "help" && input.focusId && /(회복|살리|보전|보호|멸종|늘릴\s*(수|방법)|늘리려면|증가시키)/.test(input.message ?? "")) {
+    const F = L(input.focusId);
+    const raised = exps.filter((e) => e.target !== input.focusId && e.responses[input.focusId!] === "up");
+    return {
+      type: "탐구 전략",
+      focus: "recovery",
+      mismatch: false,
+      question: pick([
+        `${F}를 늘리려면 ${F}에게 좋은 일이 무엇일지 먼저 가설을 세워 볼까요? ${F}의 먹이가 늘어나는 것과 ${F}를 먹는 생물이 줄어드는 것 중 어느 쪽을 시험해 보고 싶나요?`,
+        raised.length
+          ? `실험 ${raised.map((e) => e.expNo).join(", ")}에서 ${F}가 늘어났어요. 그때 다른 생물들은 어떻게 변했나요? ${F}만 늘고 다른 생물이 크게 줄었다면 생태계 평형 측면에서 좋은 방법일까요?`
+          : `지금까지의 실험 중 ${F}가 늘어난 경우가 있었나요? 없다면 ${F}와 직접 연결될 것 같은 생물을 하나 골라 늘리거나 줄여 보고, 결과를 가설과 비교해 볼까요?`,
+        `'🐸 D 회복 작전' 표에서 ${F}를 가장 많이 늘린 조작과 생태계 흔들림이 가장 작은 조작을 각각 찾아볼까요? 둘이 다르다면 어떤 방법을 고르겠고, 그 근거는 무엇인가요?`,
+      ]),
+    };
+  }
+
   // 0. 정답·생물 이름 요구
   if (input.kind === "help" && input.message) {
     const msg = input.message;
@@ -206,7 +226,7 @@ export function ruleBasedTutor(input: TutorInput): TutorOutput {
         focus: "name-request",
         mismatch: false,
         question:
-          "생물의 실제 이름은 먹이 관계를 모두 밝혀낸 뒤에 공개돼요. 이름 대신, 지금까지의 실험으로 이 생물이 먹이 그물에서 어느 위치에 있을지 추론해 볼까요?",
+          "생물의 실제 이름은 먹이 관계를 모두 밝혀내거나 선생님이 공개할 때 확인할 수 있어요. 이름 대신, 지금까지의 실험으로 이 생물이 먹이 그물에서 어느 위치에 있을지 추론해 볼까요?",
       };
     }
   }

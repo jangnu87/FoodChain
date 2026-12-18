@@ -129,6 +129,9 @@ function systemPrompt(s: Scenario, level: number) {
     "너는 고등학교 수학·과학 융합 수업 '미지의 먹이 그물을 찾아라'의 소크라테스식 AI 튜터다.",
     "학생은 단순화된 교육용 모델에서 한 번에 한 생물의 개체 수만 바꾸고 여러 시기의 변화를 관찰한다. 첫 시기 뒤의 변화에는 직접적인 반응만 나타나므로 이를 근거로 먹이 관계를 추론하고, 두 번째 시기부터는 다른 생물을 거친 간접 영향이 섞인다.",
     "관계는 포식·피식, 경쟁, 직접 상호작용 없음 세 가지뿐이며 중첩되지 않는다.",
+    s.focus
+      ? `탐구의 최종 목표는 먹이 그물 완성이 아니라, 줄어들고 있는 멸종위기종 ${s.focus.id}의 개체 수를 생태계 평형을 해치지 않으면서 회복시킬 방법을 찾는 것이다. 학생이 '어떤 생물을 조작하면 ${s.focus.id}가 늘어나는지, 그때 다른 생물은 어떻게 되는지' 가설을 세우고 실험 결과로 확인하도록 질문한다.`
+      : "",
     "규칙:",
     "- 절대 정답 관계, 생물의 실제 이름, 생물의 정체를 말하지 않는다.",
     "- 평서문으로 결론을 알려 주지 말고, 학생이 스스로 생각하도록 질문 1개(2문장 이내, 한국어 존댓말)로 응답한다.",
@@ -137,7 +140,9 @@ function systemPrompt(s: Scenario, level: number) {
     `- 이번 응답의 힌트 단계: ${LEVEL_GUIDE[level]}.`,
     `- 생물은 ${s.namesPublic ? "이름" : `알파벳 라벨(${s.organisms.map((o) => o.label).join(", ")})`}로만 부른다.`,
     '출력은 JSON 하나: {"type": "...", "mismatch": true|false, "question": "..."}',
-  ].join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function userPrompt(s: Scenario, kind: string, memo: string, message: string, exps: TutorExperiment[]) {
@@ -182,7 +187,7 @@ export async function aiTutor(
 
   const prevLevel = group.hint_level[s.id] ?? 1;
   const prevFocus = group.last_focus[s.id];
-  const probe = ruleBasedTutor({ kind: k, memo: memoText, message: msg, experiments: exps, labels: L, level: 1 });
+  const probe = ruleBasedTutor({ kind: k, memo: memoText, message: msg, experiments: exps, labels: L, level: 1, focusId: s.focus?.id });
   let level = 1;
   if (wantMore === true) level = prevLevel + 1;
   else if (prevFocus && prevFocus === probe.focus) level = prevLevel + 1;
@@ -195,6 +200,7 @@ export async function aiTutor(
     experiments: exps,
     labels: L,
     level: level as 1 | 2 | 3,
+    focusId: s.focus?.id,
   });
   let out: { type: DiagnosisType; mismatch: boolean; question: string } = rule;
   let source: "llm" | "rule" = "rule";
@@ -266,15 +272,49 @@ export async function check(group: GroupRow, s: Scenario, raw: unknown) {
   return { ...r, reveal: r.isCorrect ? revealData(s) : null };
 }
 
-// ------------------------------------------------------------------ 장기 실행 (정답 이후)
-export async function longRun(group: GroupRow, s: Scenario, optionKey: unknown, prediction: unknown) {
-  if (!s.longRun) throw new ApiError(400, "이 시나리오에는 장기 실행이 없습니다.");
-  if (!group.solved[s.id]) throw new ApiError(403, "먹이 관계를 모두 밝힌 뒤에 실행할 수 있습니다.");
-  const opt = s.longRun.options.find((o) => o.key === optionKey);
+// ------------------------------------------------------------------ 장기 실행 (정답 또는 교사 공개 이후)
+/** 장기 실행 옵션 키 → 화면 표시용 이름. 회복 전략 실행은 `custom:<생물>:<조작 폭>` 꼴로 저장한다. */
+export function longRunLabel(s: Scenario, key: string): string {
+  const preset = s.longRun?.options.find((o) => o.key === key);
+  if (preset) return preset.label;
+  const m = /^custom:([^:]+):(-?\d+)$/.exec(key);
+  if (m) {
+    const name = labels(s)[m[1]] ?? m[1];
+    const pct = Number(m[2]);
+    return `회복 전략: ${name} ${pct > 0 ? "+" : ""}${pct}% 유지`;
+  }
+  return key;
+}
+
+function resolveLongRun(s: Scenario, optionKey: unknown, target: unknown, changePct: unknown) {
+  if (optionKey === "custom") {
+    if (typeof target !== "string" || !s.organisms.some((o) => o.id === target))
+      throw new ApiError(400, "조작할 생물을 골라 주세요.");
+    if (typeof changePct !== "number" || !s.allowedChanges.includes(changePct))
+      throw new ApiError(400, "허용된 조작 폭이 아닙니다.");
+    return { key: `custom:${target}:${changePct}`, target, changePct };
+  }
+  const opt = s.longRun!.options.find((o) => o.key === optionKey);
   if (!opt) throw new ApiError(400, "알 수 없는 실행 옵션입니다.");
+  return { key: opt.key, target: s.longRun!.targetId, changePct: opt.changePct };
+}
+
+export async function longRun(
+  group: GroupRow,
+  s: Scenario,
+  optionKey: unknown,
+  prediction: unknown,
+  target?: unknown,
+  changePct?: unknown,
+) {
+  if (!s.longRun) throw new ApiError(400, "이 시나리오에는 장기 실행이 없습니다.");
+  const cls = await store().getClass(group.class_code);
+  if (!group.solved[s.id] && !cls.revealed)
+    throw new ApiError(403, "먹이 관계를 모두 밝히거나 선생님이 정체를 공개한 뒤에 실행할 수 있습니다.");
+  const opt = resolveLongRun(s, optionKey, target, changePct);
   const pred = typeof prediction === "string" ? prediction.trim().slice(0, 2000) : "";
   if (pred.length < 5) throw new ApiError(400, "실행 전에 예측을 먼저 적어 주세요.");
-  const result = runLongTerm(s, s.longRun.targetId, opt.changePct);
+  const result = runLongTerm(s, opt.target, opt.changePct);
   await store().insert("long_runs", {
     class_code: group.class_code,
     group_id: group.id,
@@ -283,7 +323,7 @@ export async function longRun(group: GroupRow, s: Scenario, optionKey: unknown, 
     prediction: pred,
     result,
   });
-  return { option: { key: opt.key, label: opt.label }, prediction: pred, result };
+  return { option: { key: opt.key, label: longRunLabel(s, opt.key) }, prediction: pred, result };
 }
 
 // ------------------------------------------------------------------ 리포트
@@ -321,14 +361,21 @@ export async function buildSummary(group: GroupRow, s: Scenario) {
           missing: subs[subs.length - 1].missing_count,
         }
       : null,
-    longRunPredictions: runs.map((r) => ({ option: r.option_key, prediction: r.prediction })),
+    longRunPredictions: runs.map((r) => ({ option: longRunLabel(s, r.option_key), prediction: r.prediction })),
   };
 }
 
-export async function submitReport(group: GroupRow, s: Scenario, reflection: unknown, studentName?: unknown) {
+export async function submitReport(
+  group: GroupRow,
+  s: Scenario,
+  reflection: unknown,
+  studentName?: unknown,
+  discussion?: unknown,
+) {
   const text = typeof reflection === "string" ? reflection.trim().slice(0, 3000) : "";
+  const disc = typeof discussion === "string" ? discussion.trim().slice(0, 3000) : "";
   const name = normalizeStudentName(studentName);
-  const summary = await buildSummary(group, s);
+  const summary = { ...(await buildSummary(group, s)), ...(disc ? { discussion: disc } : {}) };
   const row = await store().insert("reports", {
     class_code: group.class_code,
     group_id: group.id,
@@ -341,7 +388,13 @@ export async function submitReport(group: GroupRow, s: Scenario, reflection: unk
 }
 
 // ------------------------------------------------------------------ 모둠 상태 복원
+export async function classRevealed(group: GroupRow) {
+  return Boolean((await store().getClass(group.class_code)).revealed);
+}
+
 export async function groupState(group: GroupRow) {
+  const cls = await store().getClass(group.class_code);
+  const classRevealed = Boolean(cls.revealed);
   const scenarios: Record<string, unknown> = {};
   for (const id of Object.keys(SCENARIOS)) {
     const s = getScenario(id)!;
@@ -355,6 +408,7 @@ export async function groupState(group: GroupRow) {
       store().list("reports", f),
     ]);
     const solved = Boolean(group.solved[id]);
+    const open = solved || classRevealed;
     const lastSub = subs[subs.length - 1];
     scenarios[id] = {
       scenario: publicScenario(s),
@@ -374,15 +428,24 @@ export async function groupState(group: GroupRow) {
           }
         : null,
       solved,
-      reveal: solved ? revealData(s) : null,
-      longRuns: solved ? runs.map((r) => ({ option: r.option_key, prediction: r.prediction, result: r.result })) : [],
+      reveal: open ? revealData(s) : null,
+      longRuns: open
+        ? runs.map((r) => ({
+            option: { key: r.option_key, label: longRunLabel(s, r.option_key) },
+            prediction: r.prediction,
+            result: r.result,
+          }))
+        : [],
+      discussions: reports
+        .map((r) => (r.summary as { discussion?: string } | null)?.discussion)
+        .filter((d): d is string => Boolean(d)),
       reportCount: reports.length,
     };
   }
-  const cls = await store().getClass(group.class_code);
   return {
     group: { id: group.id, classCode: group.class_code, groupNo: group.group_no, members: group.members ?? [] },
     hintCap: cls.hint_cap,
+    classRevealed,
     aiMode: llmConfigured() ? "llm" : "rule",
     scenarios,
   };

@@ -49,3 +49,18 @@ test("isSafeQuestion은 실제 이름·정답 단정·평서문을 거부한다"
   assert.equal(isSafeQuestion("실험을 더 해 보세요.", [], labels), false);
   assert.equal(isSafeQuestion("D를 늘렸을 때 어떤 생물이 반응했나요?", ["금개구리"], labels), true);
 });
+
+test("회복 방법 질문에는 D 회복 탐구 발문을 하고, 이름 요구로 오인하지 않는다", () => {
+  const out = ruleBasedTutor({
+    kind: "help",
+    memo: "",
+    message: "D를 늘리려면 어떤 생물을 조절해야 해?",
+    experiments: [{ expNo: 3, target: "A", changePct: 50, responses: { D: "up" } }],
+    labels: { A: "A", D: "D" },
+    level: 2,
+    focusId: "D",
+  });
+  assert.equal(out.focus, "recovery");
+  assert.match(out.question, /실험 3/);
+  assert.match(out.question, /\?/);
+});

@@ -2,7 +2,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { SCENARIOS, revealData } from "./scenarios";
 import { verifyScenario } from "./sim";
-import { ApiError, aiView, memoView } from "./service";
+import { ApiError, aiView, longRunLabel, memoView } from "./service";
 import { normalizeClassCode, store, storageMode } from "./store";
 import { llmConfigured } from "./llm";
 
@@ -58,7 +58,7 @@ export async function overview(classCodeRaw: unknown) {
           ? { correct: s[s.length - 1].correct_count, wrong: s[s.length - 1].wrong_count, missing: s[s.length - 1].missing_count }
           : null,
         solved: Boolean(g.solved[sid]),
-        longRuns: by(runs).map((r) => ({ option: r.option_key, prediction: r.prediction, createdAt: r.created_at })),
+        longRuns: by(runs).map((r) => ({ option: longRunLabel(SCENARIOS[sid], r.option_key), prediction: r.prediction, createdAt: r.created_at })),
         reports: by(reports).map((r) => ({ summary: r.summary, reflection: r.reflection, studentName: r.student_name ?? "", createdAt: r.created_at })),
         stuck,
       };
@@ -69,6 +69,7 @@ export async function overview(classCodeRaw: unknown) {
   return {
     classCode,
     hintCap: cls.hint_cap,
+    revealed: Boolean(cls.revealed),
     storage: storageMode(),
     aiMode: llmConfigured() ? "llm" : "rule",
     groups: rows,
@@ -90,4 +91,8 @@ export async function setHintCap(classCodeRaw: unknown, cap: unknown) {
 
 export async function resetClass(classCodeRaw: unknown) {
   await store().deleteClass(normalizeClassCode(classCodeRaw));
+}
+
+export async function setRevealed(classCodeRaw: unknown, revealed: unknown) {
+  await store().setRevealed(normalizeClassCode(classCodeRaw), revealed === true);
 }

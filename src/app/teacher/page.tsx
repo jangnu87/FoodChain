@@ -35,6 +35,7 @@ interface ScenarioStats {
 interface Overview {
   classCode: string;
   hintCap: number;
+  revealed?: boolean;
   storage: "supabase" | "memory";
   aiMode: "llm" | "rule";
   groups: {
@@ -239,6 +240,23 @@ export default function TeacherPage() {
             <option value={3}>3단계 · 구체적 실험 안내까지</option>
           </select>
         </div>
+        <div className={`stat${data.revealed ? " warn" : ""}`}>
+          <span>생물 정체 공개 (학급 전체)</span>
+          <button
+            className={`btn${data.revealed ? "" : " primary"}`}
+            onClick={() => {
+              if (
+                data.revealed ||
+                confirm(
+                  "학급의 모든 모둠에게 생물의 정체와 실제 먹이 그물, 모둠 토의 과제를 공개할까요?\n(학생 화면은 15초 안에 자동으로 바뀝니다)",
+                )
+              )
+                void call("setRevealed", { revealed: !data.revealed });
+            }}
+          >
+            {data.revealed ? "공개됨 · 공개 취소" : "🔓 정체 공개 + 토의 시작"}
+          </button>
+        </div>
         <div className="stat">
           <span>저장소</span>
           <b className="small">
@@ -386,7 +404,18 @@ export default function TeacherPage() {
                                           )
                                         : ""}
                                     </div>
-                                    <div>{r.reflection || "(소감 없음)"}</div>
+                                    {typeof r.summary?.discussion ===
+                                      "string" && (
+                                      <div className="discussion-log">
+                                        <b>🗣️ 모둠 토의 (D 회복 방안)</b>
+                                        <p>{r.summary.discussion}</p>
+                                      </div>
+                                    )}
+                                    {(r.reflection ||
+                                      typeof r.summary?.discussion !==
+                                        "string") && (
+                                      <div>{r.reflection || "(소감 없음)"}</div>
+                                    )}
                                     <details>
                                       <summary className="small">
                                         자동 요약

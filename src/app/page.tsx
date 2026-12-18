@@ -159,8 +159,26 @@ function Briefing({
         <p className="mission-text">
           여러분은 이제 생태 조사 연구원입니다. 정체를 알 수 없는 생물들의 개체
           수를 한 번에 하나씩 조절해 보고, 다른 생물의 반응을 근거로 먹이 관계를
-          나타내 봅시다!
+          나타내 봅시다! 먹이 그물 완성은 끝이 아니라, D를 지키기 위한
+          출발점입니다. 아래 세 단계로 탐구합니다.
         </p>
+        <ol className="goal-steps brief">
+          <li>
+            <b>① 먹이 관계 밝히기</b>
+            <span>한 번에 한 생물만 조작하고 반응을 근거로 관계도 완성</span>
+          </li>
+          <li>
+            <b>② D 회복 방법 실험</b>
+            <span>
+              어떤 조작이 D를 늘리는지, 생태계 전체는 어떻게 변하는지 가설 →
+              실험 → 결과를 연구 노트에 기록
+            </span>
+          </li>
+          <li>
+            <b>③ 정체 공개 · 모둠 토의</b>
+            <span>실제 생물을 확인하고 D 보전 방안을 근거와 함께 제시</span>
+          </li>
+        </ol>
         <h2>📐 이 시뮬레이터의 약속 (모델의 가정)</h2>
         <Assumptions />
         <h2>🧭 탐구할 생태계 고르기</h2>
@@ -350,6 +368,40 @@ export default function Home() {
     });
   }, [adopt]);
 
+  const classRevealed = gs?.classRevealed ?? false;
+  const pollGroupId = phase === "work" ? gs?.group.id : undefined;
+  useEffect(() => {
+    if (!pollGroupId || classRevealed) return;
+    const t = setInterval(async () => {
+      try {
+        const lite = await api<{ classRevealed: boolean }>(
+          `/api/group?groupId=${encodeURIComponent(pollGroupId)}&lite=1`,
+        );
+        if (!lite.classRevealed) return;
+        const full = await api<GroupState>(
+          `/api/group?groupId=${encodeURIComponent(pollGroupId)}`,
+        );
+        setGs((g) => {
+          if (!g) return g;
+          const scenarios = { ...g.scenarios };
+          for (const [id, fs] of Object.entries(full.scenarios)) {
+            if (!scenarios[id]) continue;
+            scenarios[id] = {
+              ...scenarios[id],
+              reveal: fs.reveal,
+              longRuns: fs.longRuns,
+              discussions: fs.discussions,
+            };
+          }
+          return { ...g, scenarios, classRevealed: true };
+        });
+      } catch {
+        /* 다음 주기에 다시 시도 */
+      }
+    }, 15000);
+    return () => clearInterval(t);
+  }, [pollGroupId, classRevealed]);
+
   const patch = useCallback(
     (scenarioId: string, fn: (s: ScenarioState) => ScenarioState) =>
       setGs((g) =>
@@ -403,7 +455,17 @@ export default function Home() {
     patch(sid, (s) => applyMemo(s, m));
   };
 
-  const mainSolved = Boolean(st.scenario.focusId) && st.solved;
+  const focusId = st.scenario.focusId;
+  const mainSolved = Boolean(focusId) && st.solved;
+  const revealed = Boolean(focusId) && Boolean(st.reveal);
+  const raisedD =
+    !!focusId &&
+    st.experiments.some((e) => {
+      if (e.target === focusId) return false;
+      const ser = e.series?.[focusId];
+      const v = ser ? ser[ser.length - 1] : e.after[focusId];
+      return v > e.before[focusId] + 0.5;
+    });
 
   return (
     <div className="app">
@@ -456,28 +518,54 @@ export default function Home() {
         </div>
       )}
 
-      <section className={`mission-banner${mainSolved ? " solved" : ""}`}>
+      <section
+        className={`mission-banner${mainSolved || revealed ? " solved" : ""}`}
+      >
         <b>
-          {mainSolved
-            ? "🐸 미션 완료: 사라지고 있던 D의 정체를 밝혀냈습니다!"
+          {revealed
+            ? "🐸 D의 정체가 공개되었습니다 — 이제 D를 지킬 방법을 찾아요!"
             : `🚨 ${st.scenario.missionTitle}`}
         </b>
         <p>
-          {mainSolved
-            ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하고, D가 사라지면 어떤 일이 일어날지 장기 실행으로 예측해 보세요."
+          {revealed
+            ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하세요. 회복 전략을 장기 실행으로 시험한 뒤, 모둠 토의 과제에 근거를 들어 답해 보세요."
             : st.scenario.mission[st.scenario.mission.length - 1]}
         </p>
+        {focusId && (
+          <ol className="goal-steps">
+            <li className={st.solved ? "done" : revealed ? "" : "active"}>
+              ① 먹이 관계 밝히기 {st.solved && "✅"}
+            </li>
+            <li className={raisedD ? "done" : "active"}>
+              ② D 회복 방법 실험 {raisedD && "✅"}
+            </li>
+            <li
+              className={
+                st.discussions.length > 0 ? "done" : revealed ? "active" : ""
+              }
+            >
+              ③ 정체 공개 · 모둠 토의 {st.discussions.length > 0 && "✅"}
+            </li>
+          </ol>
+        )}
       </section>
 
       <div className="layout">
         <div className="col-main">
-          {st.solved && st.reveal && (
+          {st.reveal && (
             <RevealPanel
               key={`reveal-${sid}`}
               groupId={groupId}
               state={st}
               onLongRun={(r) =>
                 patch(sid, (s) => ({ ...s, longRuns: [...s.longRuns, r] }))
+              }
+              onDiscussion={(text) =>
+                patch(sid, (s) => ({
+                  ...s,
+                  discussions: [...s.discussions, text],
+                  reportCount: s.reportCount + 1,
+                }))
               }
             />
           )}

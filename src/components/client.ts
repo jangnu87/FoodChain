@@ -58,12 +58,16 @@ export interface ScenarioState {
   solved: boolean;
   reveal: RevealData | null;
   longRuns: LongRunResult[];
+  /** 제출한 모둠 토의(멸종위기종 회복 방안) 기록 */
+  discussions: string[];
   reportCount: number;
 }
 
 export interface GroupState {
   group: { id: string; classCode: string; groupNo: number; members?: string[] };
   hintCap: number;
+  /** 교사가 학급 전체에 생물의 정체를 공개했는지 */
+  classRevealed?: boolean;
   aiMode: "llm" | "rule";
   scenarios: Record<string, ScenarioState>;
 }

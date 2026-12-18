@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { api, changeLabel, type AiMessage, type Memo, type ScenarioState } from "./client";
+import { api, changeLabel, type AiMessage, type Experiment, type Memo, type ScenarioState } from "./client";
+import { BIG_CHANGE_PCT, fmtPct, impactAt } from "@/lib/recovery";
 
 const LEVEL_NAME: Record<number, string> = { 1: "자기 점검", 2: "대안 가설·실험 설계", 3: "구체적 실험 안내" };
 
@@ -53,6 +54,21 @@ export function MemoPad({
   }
 
   const last = state.experiments[state.experiments.length - 1];
+  const focusId = s.focusId;
+  const F = focusId ? label(focusId) : "";
+
+  function resultLine(e: Experiment) {
+    const base = Object.fromEntries(s.organisms.map((o) => [o.id, o.N]));
+    const series = e.series ?? Object.fromEntries(s.organisms.map((o) => [o.id, [e.after[o.id], e.after[o.id]]]));
+    const end = Object.values(series)[0].length - 1;
+    const one = impactAt(series, base, e.target, focusId!, 1);
+    const fin = impactAt(series, base, e.target, focusId!, end);
+    const drops = fin.bigDrops.map(label).join(", ") || "없음";
+    return (
+      `[실험 ${e.expNo} 결과] ${label(e.target)} ${changeLabel(e.changePct)} → ${F} 한 시기 뒤 ${fmtPct(one.focusPct)}, ${end}시기 뒤 ${fmtPct(fin.focusPct)}` +
+      ` / 생태계 흔들림 ±${Math.round(fin.avgShiftPct)}% (${BIG_CHANGE_PCT}% 이상 감소: ${drops})\n→ 가설과 비교: `
+    );
+  }
 
   return (
     <section className="card">
@@ -75,6 +91,24 @@ export function MemoPad({
         <button className="chip" onClick={() => insert("→ 추론: ")}>
           + 추론
         </button>
+        {focusId && (
+          <>
+            <button className="chip" onClick={() => insert(`[가설] (  )을(를) 늘리면/줄이면 ${F}가 ________ 것이다. 왜냐하면 ________.\n`)}>
+              + 가설
+            </button>
+            {last && (
+              <button className="chip" onClick={() => insert(resultLine(last))}>
+                + 실험 결과({F}·생태계)
+              </button>
+            )}
+            <button
+              className="chip"
+              onClick={() => insert(`[${F} 회복 아이디어] (  )을(를) ________하면 ${F}가 늘어날 것이다. 단, 생태계 평형을 위해 ________도 함께 고려해야 한다.\n`)}
+            >
+              + {F} 회복 아이디어
+            </button>
+          </>
+        )}
       </div>
       <textarea
         ref={areaRef}
@@ -82,7 +116,9 @@ export function MemoPad({
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
         placeholder={
-          "예) A를 늘리면 B가 줄어든다.\n예) B를 늘리면 A가 늘어난다.\n→ 추론: 두 실험을 함께 보면 …\n\n실험 결과, 명제, 추론 근거를 자유롭게 적어 보세요."
+          focusId
+            ? `예) A를 늘리면 B가 줄어든다. → 추론: …\n[가설] ○를 줄이면 ${F}가 늘어날 것이다. 왜냐하면 …\n[실험 결과] ${F} +○%, 생태계 흔들림 ±○%\n\n먹이 관계를 밝히면서 ${F}를 회복시킬 방법도 가설 → 실험 → 결과 순서로 기록해 보세요.`
+            : "예) A를 늘리면 B가 줄어든다.\n예) B를 늘리면 A가 늘어난다.\n→ 추론: 두 실험을 함께 보면 …\n\n실험 결과, 명제, 추론 근거를 자유롭게 적어 보세요."
         }
         rows={9}
       />
