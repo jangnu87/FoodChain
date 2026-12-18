@@ -178,7 +178,6 @@ export default function TeacherPage() {
         </div>
         <nav className="tabs">
           {[
-            ["practice", "1차시 연습"],
             ["main3", "2차시 3계층"],
             ["main", "2차시 4계층"],
           ].map(([id, label]) => (
@@ -503,7 +502,7 @@ export default function TeacherPage() {
           <header className="card-head">
             <h2>✔ 수업 전 판별 규칙 검증</h2>
           </header>
-          {data.verification.map((v) => (
+          {data.verification.filter((v) => v.scenarioId !== "practice").map((v) => (
             <p key={v.scenarioId}>
               <b>{v.title}</b>: 모든 생물 × 허용 조작({v.checked}가지)에서{" "}
               {v.issues.length === 0 ? (

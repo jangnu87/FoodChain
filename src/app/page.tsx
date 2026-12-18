@@ -220,7 +220,6 @@ const LEVELS = [
 ];
 
 const TABS = [
-  { id: "practice", label: "1차시 연습" },
   { id: "main3", label: "2차시 3계층" },
   { id: "main", label: "2차시 4계층" },
 ];
@@ -277,7 +276,7 @@ export default function Home() {
       (st) => st.experiments.length > 0,
     );
     if (resumed) {
-      const active = ["main", "main3", "practice"].find(
+      const active = ["main", "main3"].find(
         (id) => (g.scenarios[id]?.experiments.length ?? 0) > 0,
       );
       if (active) setSid(active);
