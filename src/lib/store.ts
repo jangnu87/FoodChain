@@ -13,14 +13,34 @@ export const EVENT_TABLES = [
 export type EventTable = (typeof EVENT_TABLES)[number];
 
 /** 이름 목록에 새 이름을 중복 없이 더한다. */
-export function addMember(members: string[] | null | undefined, name: string): string[] {
+export function addMember(
+  members: string[] | null | undefined,
+  name: string,
+): string[] {
   const list = Array.isArray(members) ? members : [];
   return name && !list.includes(name) ? [...list, name] : list;
 }
 
 /** 학생 이름: 앞뒤 공백 제거, 연속 공백 정리, 20자 제한 */
 export function normalizeStudentName(raw: unknown): string {
-  return typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 20) : "";
+  return typeof raw === "string"
+    ? raw.replace(/\s+/g, " ").trim().slice(0, 30)
+    : "";
+}
+
+/** 학번(예: 10313 = 1학년 3반 13번)을 검사하고, 학년·반으로 학급 코드(예: "1-3")를 만든다. */
+export function parseStudentId(
+  raw: unknown,
+): { id: string; classCode: string } | null {
+  const id =
+    typeof raw === "string"
+      ? raw.replace(/\s/g, "")
+      : typeof raw === "number"
+        ? String(raw)
+        : "";
+  const m = /^([1-6])(\d{2})(\d{2})$/.exec(id);
+  if (!m || Number(m[2]) < 1 || Number(m[3]) < 1) return null;
+  return { id, classCode: `${m[1]}-${Number(m[2])}` };
 }
 
 export interface ClassRow {
@@ -111,12 +131,22 @@ export const DEFAULT_HINT_CAP = 2;
 interface Store {
   getClass(code: string): Promise<ClassRow>;
   setHintCap(code: string, cap: number): Promise<void>;
-  joinGroup(classCode: string, groupNo: number, name: string): Promise<GroupRow>;
+  joinGroup(
+    classCode: string,
+    groupNo: number,
+    name: string,
+  ): Promise<GroupRow>;
   getGroup(id: string): Promise<GroupRow | null>;
-  updateGroup(id: string, patch: Partial<Pick<GroupRow, "hint_level" | "last_focus" | "solved">>): Promise<void>;
+  updateGroup(
+    id: string,
+    patch: Partial<Pick<GroupRow, "hint_level" | "last_focus" | "solved">>,
+  ): Promise<void>;
   listGroups(classCode: string): Promise<GroupRow[]>;
   insert<T extends EventTable>(table: T, row: RowOf<T>): Promise<RowOf<T>>;
-  list<T extends EventTable>(table: T, filter: { group_id?: string; class_code?: string; scenario_id?: string }): Promise<RowOf<T>[]>;
+  list<T extends EventTable>(
+    table: T,
+    filter: { group_id?: string; class_code?: string; scenario_id?: string },
+  ): Promise<RowOf<T>[]>;
   deleteClass(code: string): Promise<void>;
 }
 
@@ -137,7 +167,9 @@ function memoryDb(): MemoryDb {
     g.__foodwebMemoryDb = {
       classes: new Map(),
       groups: new Map(),
-      events: Object.fromEntries(EVENT_TABLES.map((t) => [t, []])) as unknown as MemoryDb["events"],
+      events: Object.fromEntries(
+        EVENT_TABLES.map((t) => [t, []]),
+      ) as unknown as MemoryDb["events"],
       seq: 0,
     };
   }
@@ -187,7 +219,12 @@ const memoryStore: Store = {
   async updateGroup(id, patch) {
     const db = memoryDb();
     const row = db.groups.get(id);
-    if (row) db.groups.set(id, { ...row, ...structuredClone(patch), updated_at: now() });
+    if (row)
+      db.groups.set(id, {
+        ...row,
+        ...structuredClone(patch),
+        updated_at: now(),
+      });
   },
   async listGroups(classCode) {
     return [...memoryDb().groups.values()]
@@ -198,7 +235,9 @@ const memoryStore: Store = {
   async insert(table, row) {
     const db = memoryDb();
     const full = { ...structuredClone(row), id: ++db.seq, created_at: now() };
-    db.events[table].push(full as unknown as EventBase & Record<string, unknown>);
+    db.events[table].push(
+      full as unknown as EventBase & Record<string, unknown>,
+    );
     return structuredClone(full) as typeof row;
   },
   async list(table, filter) {
@@ -213,8 +252,10 @@ const memoryStore: Store = {
   },
   async deleteClass(code) {
     const db = memoryDb();
-    for (const t of EVENT_TABLES) db.events[t] = db.events[t].filter((r) => r.class_code !== code);
-    for (const [id, r] of db.groups) if (r.class_code === code) db.groups.delete(id);
+    for (const t of EVENT_TABLES)
+      db.events[t] = db.events[t].filter((r) => r.class_code !== code);
+    for (const [id, r] of db.groups)
+      if (r.class_code === code) db.groups.delete(id);
     db.classes.delete(code);
   },
 };
@@ -227,18 +268,27 @@ function supabaseStore(client: SupabaseClient): Store {
   };
   return {
     async getClass(code) {
-      const found = must(await client.from("classes").select("*").eq("code", code).maybeSingle());
+      const found = must(
+        await client.from("classes").select("*").eq("code", code).maybeSingle(),
+      );
       if (found) return found as ClassRow;
       must(
         await client
           .from("classes")
-          .upsert({ code, hint_cap: DEFAULT_HINT_CAP }, { onConflict: "code", ignoreDuplicates: true }),
+          .upsert(
+            { code, hint_cap: DEFAULT_HINT_CAP },
+            { onConflict: "code", ignoreDuplicates: true },
+          ),
       );
-      return must(await client.from("classes").select("*").eq("code", code).single()) as ClassRow;
+      return must(
+        await client.from("classes").select("*").eq("code", code).single(),
+      ) as ClassRow;
     },
     async setHintCap(code, cap) {
       await this.getClass(code);
-      must(await client.from("classes").update({ hint_cap: cap }).eq("code", code));
+      must(
+        await client.from("classes").update({ hint_cap: cap }).eq("code", code),
+      );
     },
     async joinGroup(classCode, groupNo, name) {
       await this.getClass(classCode);
@@ -246,9 +296,14 @@ function supabaseStore(client: SupabaseClient): Store {
       must(
         await client
           .from("groups")
-          .upsert({ id, class_code: classCode, group_no: groupNo }, { onConflict: "id", ignoreDuplicates: true }),
+          .upsert(
+            { id, class_code: classCode, group_no: groupNo },
+            { onConflict: "id", ignoreDuplicates: true },
+          ),
       );
-      const row = must(await client.from("groups").select("*").eq("id", id).single()) as GroupRow;
+      const row = must(
+        await client.from("groups").select("*").eq("id", id).single(),
+      ) as GroupRow;
       const members = addMember(row.members, name);
       if (members.length !== (row.members ?? []).length) {
         must(await client.from("groups").update({ members }).eq("id", id));
@@ -256,18 +311,31 @@ function supabaseStore(client: SupabaseClient): Store {
       return { ...row, members };
     },
     async getGroup(id) {
-      return must(await client.from("groups").select("*").eq("id", id).maybeSingle()) as GroupRow | null;
+      return must(
+        await client.from("groups").select("*").eq("id", id).maybeSingle(),
+      ) as GroupRow | null;
     },
     async updateGroup(id, patch) {
-      must(await client.from("groups").update({ ...patch, updated_at: now() }).eq("id", id));
+      must(
+        await client
+          .from("groups")
+          .update({ ...patch, updated_at: now() })
+          .eq("id", id),
+      );
     },
     async listGroups(classCode) {
       return must(
-        await client.from("groups").select("*").eq("class_code", classCode).order("group_no"),
+        await client
+          .from("groups")
+          .select("*")
+          .eq("class_code", classCode)
+          .order("group_no"),
       ) as GroupRow[];
     },
     async insert(table, row) {
-      return must(await client.from(table).insert(row).select().single()) as typeof row;
+      return must(
+        await client.from(table).insert(row).select().single(),
+      ) as typeof row;
     },
     async list(table, filter) {
       let q = client.from(table).select("*");
@@ -277,7 +345,8 @@ function supabaseStore(client: SupabaseClient): Store {
       return must(await q.order("id")) as never;
     },
     async deleteClass(code) {
-      for (const t of EVENT_TABLES) must(await client.from(t).delete().eq("class_code", code));
+      for (const t of EVENT_TABLES)
+        must(await client.from(t).delete().eq("class_code", code));
       must(await client.from("groups").delete().eq("class_code", code));
       must(await client.from("classes").delete().eq("code", code));
     },
@@ -287,16 +356,22 @@ function supabaseStore(client: SupabaseClient): Store {
 let cached: Store | null = null;
 
 export function storageMode(): "supabase" | "memory" {
-  return process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY ? "supabase" : "memory";
+  return process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY
+    ? "supabase"
+    : "memory";
 }
 
 export function store(): Store {
   if (cached) return cached;
   if (storageMode() === "supabase") {
     cached = supabaseStore(
-      createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
-        auth: { persistSession: false, autoRefreshToken: false },
-      }),
+      createClient(
+        process.env.SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+        {
+          auth: { persistSession: false, autoRefreshToken: false },
+        },
+      ),
     );
   } else {
     cached = memoryStore;

@@ -3,7 +3,12 @@ import Link from "next/link";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import FoodWebGraph from "@/components/FoodWebGraph";
-import { api, type AiMessage, type Memo, type RevealData } from "@/components/client";
+import {
+  api,
+  type AiMessage,
+  type Memo,
+  type RevealData,
+} from "@/components/client";
 
 interface ScenarioStats {
   experimentCount: number;
@@ -18,7 +23,12 @@ interface ScenarioStats {
   lastSubmission: { correct: number; wrong: number; missing: number } | null;
   solved: boolean;
   longRuns: { option: string; prediction: string; createdAt?: string }[];
-  reports: { summary: Record<string, unknown>; reflection: string; studentName?: string; createdAt?: string }[];
+  reports: {
+    summary: Record<string, unknown>;
+    reflection: string;
+    studentName?: string;
+    createdAt?: string;
+  }[];
   stuck: string[];
 }
 
@@ -27,8 +37,19 @@ interface Overview {
   hintCap: number;
   storage: "supabase" | "memory";
   aiMode: "llm" | "rule";
-  groups: { id: string; groupNo: number; members?: string[]; updatedAt: string; scenarios: Record<string, ScenarioStats> }[];
-  verification: { scenarioId: string; title: string; checked: number; issues: unknown[] }[];
+  groups: {
+    id: string;
+    groupNo: number;
+    members?: string[];
+    updatedAt: string;
+    scenarios: Record<string, ScenarioStats>;
+  }[];
+  verification: {
+    scenarioId: string;
+    title: string;
+    checked: number;
+    issues: unknown[];
+  }[];
   answerKeys: ({ scenarioId: string; title: string } & RevealData)[];
 }
 
@@ -45,10 +66,20 @@ export default function TeacherPage() {
   const [auto, setAuto] = useState(true);
 
   const call = useCallback(
-    async (action: string, extra: Record<string, unknown> = {}, pw = password, cc = classCode) => {
+    async (
+      action: string,
+      extra: Record<string, unknown> = {},
+      pw = password,
+      cc = classCode,
+    ) => {
       setError("");
       try {
-        const r = await api<Overview>("/api/teacher", { password: pw, classCode: cc, action, ...extra });
+        const r = await api<Overview>("/api/teacher", {
+          password: pw,
+          classCode: cc,
+          action,
+          ...extra,
+        });
         setData(r);
         sessionStorage.setItem(SS_PW, pw);
         sessionStorage.setItem(SS_CLASS, cc);
@@ -91,12 +122,25 @@ export default function TeacherPage() {
           <div className="join-emoji">🧑‍🏫</div>
           <h1>교사용 대시보드</h1>
           <label>
-            학급 코드 <span className="muted small">(학생이 입력한 코드, 비우면 기본 학급)</span>
-            <input value={classCode} onChange={(e) => setClassCode(e.target.value)} placeholder="예: 2-3" />
+            학급{" "}
+            <span className="muted small">
+              (학년-반, 학생 학번 앞 세 자리로 정해짐. 예: 10313 → 1-3)
+            </span>
+            <input
+              value={classCode}
+              onChange={(e) => setClassCode(e.target.value)}
+              placeholder="예: 1-3"
+            />
           </label>
           <label>
             교사 비밀번호
-            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required autoFocus />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              autoFocus
+            />
           </label>
           {error && <p className="error">{error}</p>}
           <button className="btn primary big">들어가기</button>
@@ -108,17 +152,26 @@ export default function TeacherPage() {
     );
   }
 
-  const label = (id: string) => data.answerKeys.find((k) => k.scenarioId === sid)?.organisms.find((o) => o.id === id)?.label ?? id;
+  const label = (id: string) =>
+    data.answerKeys
+      .find((k) => k.scenarioId === sid)
+      ?.organisms.find((o) => o.id === id)?.label ?? id;
   const key = data.answerKeys.find((k) => k.scenarioId === sid)!;
-  const stuckCount = data.groups.filter((g) => g.scenarios[sid]?.stuck.length).length;
-  const solvedCount = data.groups.filter((g) => g.scenarios[sid]?.solved).length;
+  const stuckCount = data.groups.filter(
+    (g) => g.scenarios[sid]?.stuck.length,
+  ).length;
+  const solvedCount = data.groups.filter(
+    (g) => g.scenarios[sid]?.solved,
+  ).length;
 
   return (
     <div className="app teacher">
       <header className="topbar">
         <div className="brand">
           🧑‍🏫 <b>교사용 대시보드</b>
-          <span className="pill">{data.classCode === "default" ? "기본 학급" : data.classCode}</span>
+          <span className="pill">
+            {data.classCode === "default" ? "기본 학급" : data.classCode}
+          </span>
         </div>
         <nav className="tabs">
           {[
@@ -126,14 +179,23 @@ export default function TeacherPage() {
             ["main3", "2차시 3계층"],
             ["main", "2차시 4계층"],
           ].map(([id, label]) => (
-            <button key={id} className={sid === id ? "active" : ""} onClick={() => setSid(id)}>
+            <button
+              key={id}
+              className={sid === id ? "active" : ""}
+              onClick={() => setSid(id)}
+            >
               {label}
             </button>
           ))}
         </nav>
         <div className="topbar-right">
           <label className="small">
-            <input type="checkbox" checked={auto} onChange={(e) => setAuto(e.target.checked)} /> 15초 자동 새로고침
+            <input
+              type="checkbox"
+              checked={auto}
+              onChange={(e) => setAuto(e.target.checked)}
+            />{" "}
+            15초 자동 새로고침
           </label>
           <button className="link small" onClick={() => void call("overview")}>
             새로고침
@@ -166,7 +228,12 @@ export default function TeacherPage() {
         </div>
         <div className="stat">
           <span>AI 힌트 상한</span>
-          <select value={data.hintCap} onChange={(e) => void call("setHintCap", { hintCap: Number(e.target.value) })}>
+          <select
+            value={data.hintCap}
+            onChange={(e) =>
+              void call("setHintCap", { hintCap: Number(e.target.value) })
+            }
+          >
             <option value={1}>1단계 · 자기 점검까지</option>
             <option value={2}>2단계 · 대안 가설·실험 설계까지</option>
             <option value={3}>3단계 · 구체적 실험 안내까지</option>
@@ -174,18 +241,24 @@ export default function TeacherPage() {
         </div>
         <div className="stat">
           <span>저장소</span>
-          <b className="small">{data.storage === "supabase" ? "Supabase" : "메모리(개발용)"}</b>
+          <b className="small">
+            {data.storage === "supabase" ? "Supabase" : "메모리(개발용)"}
+          </b>
         </div>
         <div className="stat">
           <span>AI</span>
-          <b className="small">{data.aiMode === "llm" ? "외부 AI API" : "규칙 기반(API 미등록)"}</b>
+          <b className="small">
+            {data.aiMode === "llm" ? "외부 AI API" : "규칙 기반(API 미등록)"}
+          </b>
         </div>
       </section>
 
       <section className="card">
         <header className="card-head">
           <h2>모둠별 진행 상황</h2>
-          <span className="muted small">행을 누르면 메모·AI 대화·리포트를 볼 수 있어요</span>
+          <span className="muted small">
+            행을 누르면 메모·AI 대화·리포트를 볼 수 있어요
+          </span>
         </header>
         {data.groups.length === 0 ? (
           <p className="muted">아직 입장한 모둠이 없습니다.</p>
@@ -212,13 +285,22 @@ export default function TeacherPage() {
                   const isOpen = open === g.id;
                   return (
                     <Fragment key={g.id}>
-                      <tr className={`clickable${s.stuck.length ? " row-warn" : ""}${s.solved ? " row-ok" : ""}`} onClick={() => setOpen(isOpen ? null : g.id)}>
+                      <tr
+                        className={`clickable${s.stuck.length ? " row-warn" : ""}${s.solved ? " row-ok" : ""}`}
+                        onClick={() => setOpen(isOpen ? null : g.id)}
+                      >
                         <td>
                           <b>{g.groupNo}조</b>
-                          {g.members?.length ? <div className="muted small">{g.members.join(", ")}</div> : null}
+                          {g.members?.length ? (
+                            <div className="muted small">
+                              {g.members.join(", ")}
+                            </div>
+                          ) : null}
                         </td>
                         <td>{s.experimentCount}</td>
-                        <td className="small">{s.testedTargets.map(label).join(" ") || "-"}</td>
+                        <td className="small">
+                          {s.testedTargets.map(label).join(" ") || "-"}
+                        </td>
                         <td>{s.memoVersions}</td>
                         <td>{s.aiCount}</td>
                         <td>{s.hintLevel}</td>
@@ -226,10 +308,23 @@ export default function TeacherPage() {
                           {s.submissionCount}({s.wrongSubmissions})
                         </td>
                         <td className="small">
-                          {s.lastSubmission ? `맞음 ${s.lastSubmission.correct} · 틀림 ${s.lastSubmission.wrong} · 빠짐 ${s.lastSubmission.missing}` : "-"}
+                          {s.lastSubmission
+                            ? `맞음 ${s.lastSubmission.correct} · 틀림 ${s.lastSubmission.wrong} · 빠짐 ${s.lastSubmission.missing}`
+                            : "-"}
                         </td>
                         <td>
-                          {s.solved ? <span className="pill">해결 ✅</span> : s.stuck.length ? <span className="pill red" title={s.stuck.join("\n")}>⚠ {s.stuck[0]}</span> : <span className="muted small">탐구 중</span>}
+                          {s.solved ? (
+                            <span className="pill">해결 ✅</span>
+                          ) : s.stuck.length ? (
+                            <span
+                              className="pill red"
+                              title={s.stuck.join("\n")}
+                            >
+                              ⚠ {s.stuck[0]}
+                            </span>
+                          ) : (
+                            <span className="muted small">탐구 중</span>
+                          )}
                         </td>
                       </tr>
                       {isOpen && (
@@ -237,7 +332,12 @@ export default function TeacherPage() {
                           <td colSpan={9}>
                             <div className="detail-grid">
                               <div>
-                                <h4>최근 메모 {s.latestMemo ? `(버전 ${s.latestMemo.version})` : ""}</h4>
+                                <h4>
+                                  최근 메모{" "}
+                                  {s.latestMemo
+                                    ? `(버전 ${s.latestMemo.version})`
+                                    : ""}
+                                </h4>
                                 <pre>{s.latestMemo?.content || "(없음)"}</pre>
                                 {s.stuck.length > 0 && (
                                   <>
@@ -252,11 +352,17 @@ export default function TeacherPage() {
                               </div>
                               <div>
                                 <h4>최근 AI 대화</h4>
-                                {s.recentAi.length === 0 && <p className="muted small">(없음)</p>}
+                                {s.recentAi.length === 0 && (
+                                  <p className="muted small">(없음)</p>
+                                )}
                                 {s.recentAi.map((a, i) => (
                                   <div key={i} className="ai-log">
                                     <div className="muted small">
-                                      {a.kind === "help" ? `질문: ${a.input}` : "메모 피드백"} · {a.diagnosis} · {a.level}단계{a.mismatch ? " · ⚠불일치" : ""} ·{" "}
+                                      {a.kind === "help"
+                                        ? `질문: ${a.input}`
+                                        : "메모 피드백"}{" "}
+                                      · {a.diagnosis} · {a.level}단계
+                                      {a.mismatch ? " · ⚠불일치" : ""} ·{" "}
                                       {a.source === "llm" ? "외부 AI" : "규칙"}
                                     </div>
                                     <div>{a.question}</div>
@@ -265,17 +371,29 @@ export default function TeacherPage() {
                               </div>
                               <div>
                                 <h4>리포트 ({s.reports.length})</h4>
-                                {s.reports.length === 0 && <p className="muted small">(없음)</p>}
+                                {s.reports.length === 0 && (
+                                  <p className="muted small">(없음)</p>
+                                )}
                                 {[...s.reports].reverse().map((r, i) => (
                                   <div key={i} className="ai-log">
                                     <div className="muted small">
-                                      {r.studentName ? <b>{r.studentName} · </b> : null}
-                                      {r.createdAt ? new Date(r.createdAt).toLocaleString("ko-KR") : ""}
+                                      {r.studentName ? (
+                                        <b>{r.studentName} · </b>
+                                      ) : null}
+                                      {r.createdAt
+                                        ? new Date(r.createdAt).toLocaleString(
+                                            "ko-KR",
+                                          )
+                                        : ""}
                                     </div>
                                     <div>{r.reflection || "(소감 없음)"}</div>
                                     <details>
-                                      <summary className="small">자동 요약</summary>
-                                      <pre className="small">{JSON.stringify(r.summary, null, 2)}</pre>
+                                      <summary className="small">
+                                        자동 요약
+                                      </summary>
+                                      <pre className="small">
+                                        {JSON.stringify(r.summary, null, 2)}
+                                      </pre>
                                     </details>
                                   </div>
                                 ))}
@@ -314,13 +432,17 @@ export default function TeacherPage() {
               {v.issues.length === 0 ? (
                 <span className="up">판별 규칙이 모두 성립합니다.</span>
               ) : (
-                <span className="down">{v.issues.length}건의 예외가 있습니다. 계수를 확인하세요.</span>
+                <span className="down">
+                  {v.issues.length}건의 예외가 있습니다. 계수를 확인하세요.
+                </span>
               )}
             </p>
           ))}
           <p className="muted small">
-            검증 내용: 직접 관계가 있는 쌍은 조작 방향에 따라 예상 방향(포식자 증가 → 피식자 감소, 피식자 증가 → 포식자 증가, 경쟁자 증가 → 경쟁자
-            감소)으로 1마리 이상 변하고, 관계가 없는 쌍은 변하지 않으며, 개체 수가 0 이하로 떨어지지 않는지 확인합니다.
+            검증 내용: 직접 관계가 있는 쌍은 조작 방향에 따라 예상 방향(포식자
+            증가 → 피식자 감소, 피식자 증가 → 포식자 증가, 경쟁자 증가 → 경쟁자
+            감소)으로 1마리 이상 변하고, 관계가 없는 쌍은 변하지 않으며, 개체
+            수가 0 이하로 떨어지지 않는지 확인합니다.
           </p>
         </section>
         <section className="card">
@@ -330,7 +452,14 @@ export default function TeacherPage() {
           <details>
             <summary>학생에게 보이지 않게 주의하세요 · 펼치기</summary>
             <FoodWebGraph
-              nodes={key.organisms.map((o) => ({ id: o.id, label: o.label, name: o.name, emoji: o.emoji, level: o.level, highlight: o.id === key.focus?.id }))}
+              nodes={key.organisms.map((o) => ({
+                id: o.id,
+                label: o.label,
+                name: o.name,
+                emoji: o.emoji,
+                level: o.level,
+                highlight: o.id === key.focus?.id,
+              }))}
               relations={key.relations}
               layered
               showNames
@@ -343,11 +472,15 @@ export default function TeacherPage() {
         <header className="card-head">
           <h2>학급 데이터 초기화</h2>
         </header>
-        <p className="muted small">이 학급 코드의 모든 모둠·실험·메모·AI 기록·리포트를 삭제합니다. 되돌릴 수 없습니다.</p>
+        <p className="muted small">
+          이 학급의 모든 모둠·실험·메모·AI 기록·리포트를 삭제합니다. 되돌릴 수
+          없습니다.
+        </p>
         <button
           className="btn danger"
           onClick={() => {
-            if (confirm(`'${data.classCode}' 학급의 모든 기록을 삭제할까요?`)) void call("resetClass");
+            if (confirm(`'${data.classCode}' 학급의 모든 기록을 삭제할까요?`))
+              void call("resetClass");
           }}
         >
           학급 기록 삭제

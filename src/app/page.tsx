@@ -38,7 +38,7 @@ function Assumptions({ compact = false }: { compact?: boolean }) {
 }
 
 function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
-  const [classCode, setClassCode] = useState("");
+  const [studentId, setStudentId] = useState("");
   const [groupNo, setGroupNo] = useState("");
   const [studentName, setStudentName] = useState("");
   const [error, setError] = useState("");
@@ -49,8 +49,15 @@ function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
     setBusy(true);
     setError("");
     try {
-      const g = await api<GroupState>("/api/join", { classCode, groupNo: Number(groupNo), studentName });
-      localStorage.setItem(LS_NAME, studentName.replace(/\s+/g, " ").trim().slice(0, 20));
+      const g = await api<GroupState>("/api/join", {
+        studentId,
+        groupNo: Number(groupNo),
+        studentName,
+      });
+      localStorage.setItem(
+        LS_NAME,
+        `${studentId} ${studentName.replace(/\s+/g, " ").trim().slice(0, 20)}`,
+      );
       onJoined(g);
     } catch (err) {
       setError((err as Error).message);
@@ -64,21 +71,36 @@ function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
       <div className="join-card">
         <div className="join-emoji">🕸️🔍</div>
         <h1>미지의 먹이 그물을 찾아라</h1>
-        <p className="muted">명제와 증거로 먹이 관계를 추론하는 수학·과학 융합 탐구</p>
+        <p className="muted">
+          명제와 증거로 먹이 관계를 추론하는 수학·과학 융합 탐구
+        </p>
         <form onSubmit={join}>
           <label>
-            학급 코드 <span className="muted small">(선생님이 알려 준 코드, 없으면 비워 두세요)</span>
-            <input value={classCode} onChange={(e) => setClassCode(e.target.value)} placeholder="예: 2-3" maxLength={20} />
+            학번{" "}
+            <span className="muted small">(예: 1학년 3반 13번이면 10313)</span>
+            <input
+              value={studentId}
+              onChange={(e) =>
+                setStudentId(e.target.value.replace(/[^0-9]/g, "").slice(0, 5))
+              }
+              placeholder="예: 10313"
+              inputMode="numeric"
+              pattern="[1-6][0-9]{4}"
+              title="학년(1자리)·반(2자리)·번호(2자리) 다섯 자리 숫자"
+              required
+              autoFocus
+            />
           </label>
           <label>
             조 번호
             <input
               value={groupNo}
-              onChange={(e) => setGroupNo(e.target.value.replace(/[^0-9]/g, ""))}
+              onChange={(e) =>
+                setGroupNo(e.target.value.replace(/[^0-9]/g, ""))
+              }
               placeholder="예: 3"
               inputMode="numeric"
               required
-              autoFocus
             />
           </label>
           <label>
@@ -93,7 +115,12 @@ function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
             />
           </label>
           {error && <p className="error">{error}</p>}
-          <button className="btn primary big" disabled={busy || !groupNo || !studentName.trim()}>
+          <button
+            className="btn primary big"
+            disabled={
+              busy || studentId.length !== 5 || !groupNo || !studentName.trim()
+            }
+          >
             {busy ? "입장 중…" : "탐구 시작하기"}
           </button>
         </form>
@@ -130,29 +157,44 @@ function Briefing({
           </p>
         ))}
         <p className="mission-text">
-          여러분은 이제 생태 조사 연구원입니다. 정체를 알 수 없는 생물들의 개체 수를 한 번에 하나씩 조절해 보고, 다른 생물의 반응을 근거로 먹이
-          관계를 나타내 봅시다!
+          여러분은 이제 생태 조사 연구원입니다. 정체를 알 수 없는 생물들의 개체
+          수를 한 번에 하나씩 조절해 보고, 다른 생물의 반응을 근거로 먹이 관계를
+          나타내 봅시다!
         </p>
         <h2>📐 이 시뮬레이터의 약속 (모델의 가정)</h2>
         <Assumptions />
         <h2>🧭 탐구할 생태계 고르기</h2>
         <div className="level-choice">
           {LEVELS.map((l) => (
-            <button key={l.id} className={`level-card${l.id === "main3" ? " recommended" : ""}`} onClick={() => onStart(l.id)}>
+            <button
+              key={l.id}
+              className={`level-card${l.id === "main3" ? " recommended" : ""}`}
+              onClick={() => onStart(l.id)}
+            >
               <b>{l.title}</b>
               <span>{l.desc}</span>
             </button>
           ))}
         </div>
-        <p className="muted small">탐구 중에도 위쪽 탭에서 다른 생태계로 바꿀 수 있어요.</p>
+        <p className="muted small">
+          탐구 중에도 위쪽 탭에서 다른 생태계로 바꿀 수 있어요.
+        </p>
       </div>
     </main>
   );
 }
 
 const LEVELS = [
-  { id: "main3", title: "🌱 3계층 · 기본", desc: "생물 A~F (6종) · 생산자 3 - 1차 소비자 2 - 2차 소비자 1" },
-  { id: "main", title: "🌳 4계층 · 도전", desc: "생물 A~J (10종) · 최종 소비자까지 이어지는 복잡한 먹이 그물" },
+  {
+    id: "main3",
+    title: "🌱 3계층 · 기본",
+    desc: "생물 A~F (6종) · 생산자 3 - 1차 소비자 2 - 2차 소비자 1",
+  },
+  {
+    id: "main",
+    title: "🌳 4계층 · 도전",
+    desc: "생물 A~J (10종) · 최종 소비자까지 이어지는 복잡한 먹이 그물",
+  },
 ];
 
 const TABS = [
@@ -169,7 +211,15 @@ interface ReportSummary {
   solved: boolean;
 }
 
-function ReportPanel({ groupId, state, onSubmitted }: { groupId: string; state: ScenarioState; onSubmitted: () => void }) {
+function ReportPanel({
+  groupId,
+  state,
+  onSubmitted,
+}: {
+  groupId: string;
+  state: ScenarioState;
+  onSubmitted: () => void;
+}) {
   const [reflection, setReflection] = useState("");
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<ReportSummary | null>(null);
@@ -180,7 +230,12 @@ function ReportPanel({ groupId, state, onSubmitted }: { groupId: string; state: 
     setError("");
     try {
       const studentName = localStorage.getItem(LS_NAME) ?? "";
-      const r = await api<{ summary: ReportSummary }>("/api/report", { groupId, scenarioId: state.scenario.id, reflection, studentName });
+      const r = await api<{ summary: ReportSummary }>("/api/report", {
+        groupId,
+        scenarioId: state.scenario.id,
+        reflection,
+        studentName,
+      });
       setDone(r.summary);
       onSubmitted();
     } catch (e) {
@@ -197,7 +252,8 @@ function ReportPanel({ groupId, state, onSubmitted }: { groupId: string; state: 
         <span className="muted small">제출 {state.reportCount}회</span>
       </header>
       <p className="muted small">
-        실험 기록, 메모 변화, AI와의 대화, 관계도 제출 결과가 자동으로 정리되어 함께 제출됩니다. 탐구를 돌아보며 한두 문장을 덧붙여 주세요.
+        실험 기록, 메모 변화, AI와의 대화, 관계도 제출 결과가 자동으로 정리되어
+        함께 제출됩니다. 탐구를 돌아보며 한두 문장을 덧붙여 주세요.
       </p>
       <textarea
         className="memo"
@@ -214,8 +270,9 @@ function ReportPanel({ groupId, state, onSubmitted }: { groupId: string; state: 
       </div>
       {done && (
         <div className="check ok">
-          제출 완료! 실험 {done.experimentCount}회 · 메모 {done.memoVersions}개 버전 · AI 대화 {done.aiCount}회 · 관계도 제출{" "}
-          {done.submissionCount}회 · {done.solved ? "먹이 관계 해결 ✅" : "진행 중"}
+          제출 완료! 실험 {done.experimentCount}회 · 메모 {done.memoVersions}개
+          버전 · AI 대화 {done.aiCount}회 · 관계도 제출 {done.submissionCount}회
+          · {done.solved ? "먹이 관계 해결 ✅" : "진행 중"}
         </div>
       )}
     </section>
@@ -224,11 +281,17 @@ function ReportPanel({ groupId, state, onSubmitted }: { groupId: string; state: 
 
 function applyMemo(s: ScenarioState, m: Memo): ScenarioState {
   const exists = s.memoVersions.some((v) => v.version === m.version);
-  return { ...s, memo: m, memoVersions: exists ? s.memoVersions : [...s.memoVersions, m] };
+  return {
+    ...s,
+    memo: m,
+    memoVersions: exists ? s.memoVersions : [...s.memoVersions, m],
+  };
 }
 
 export default function Home() {
-  const [phase, setPhase] = useState<"loading" | "join" | "brief" | "work">("loading");
+  const [phase, setPhase] = useState<"loading" | "join" | "brief" | "work">(
+    "loading",
+  );
   const [gs, setGs] = useState<GroupState | null>(null);
   const [sid, setSid] = useState("main3");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -249,18 +312,28 @@ export default function Home() {
       l[id] = st.memo?.linkedExperiments ?? [];
       let saved: Relation[] | null = null;
       try {
-        saved = JSON.parse(localStorage.getItem(relKey(g.group.id, id)) ?? "null");
+        saved = JSON.parse(
+          localStorage.getItem(relKey(g.group.id, id)) ?? "null",
+        );
       } catch {
         saved = null;
       }
-      r[id] = saved ?? (Array.isArray(st.lastSubmission?.relations) ? (st.lastSubmission.relations as Relation[]) : []);
+      r[id] =
+        saved ??
+        (Array.isArray(st.lastSubmission?.relations)
+          ? (st.lastSubmission.relations as Relation[])
+          : []);
     }
     setDrafts(d);
     setLinked(l);
     setRels(r);
-    const anyActivity = Object.values(g.scenarios).some((st) => st.experiments.length > 0);
+    const anyActivity = Object.values(g.scenarios).some(
+      (st) => st.experiments.length > 0,
+    );
     if (resumed) {
-      const active = ["main", "main3", "practice"].find((id) => (g.scenarios[id]?.experiments.length ?? 0) > 0);
+      const active = ["main", "main3", "practice"].find(
+        (id) => (g.scenarios[id]?.experiments.length ?? 0) > 0,
+      );
       if (active) setSid(active);
     }
     setPhase(resumed && anyActivity ? "work" : "brief");
@@ -268,7 +341,9 @@ export default function Home() {
 
   useEffect(() => {
     const id = localStorage.getItem(LS_GROUP);
-    const p = id ? api<GroupState>(`/api/group?groupId=${encodeURIComponent(id)}`) : Promise.reject(new Error("no group"));
+    const p = id
+      ? api<GroupState>(`/api/group?groupId=${encodeURIComponent(id)}`)
+      : Promise.reject(new Error("no group"));
     p.then((g) => adopt(g, true)).catch(() => {
       localStorage.removeItem(LS_GROUP);
       setPhase("join");
@@ -277,12 +352,24 @@ export default function Home() {
 
   const patch = useCallback(
     (scenarioId: string, fn: (s: ScenarioState) => ScenarioState) =>
-      setGs((g) => (g ? { ...g, scenarios: { ...g.scenarios, [scenarioId]: fn(g.scenarios[scenarioId]) } } : g)),
+      setGs((g) =>
+        g
+          ? {
+              ...g,
+              scenarios: {
+                ...g.scenarios,
+                [scenarioId]: fn(g.scenarios[scenarioId]),
+              },
+            }
+          : g,
+      ),
     [],
   );
 
-  if (phase === "loading") return <main className="center muted">불러오는 중…</main>;
-  if (phase === "join" || !gs) return <JoinScreen onJoined={(g) => adopt(g, false)} />;
+  if (phase === "loading")
+    return <main className="center muted">불러오는 중…</main>;
+  if (phase === "join" || !gs)
+    return <JoinScreen onJoined={(g) => adopt(g, false)} />;
   if (phase === "brief")
     return (
       <Briefing
@@ -307,7 +394,12 @@ export default function Home() {
   const saveMemo = async () => {
     const content = drafts[sid] ?? "";
     if (!content.trim()) return;
-    const m = await api<Memo>("/api/memo", { groupId, scenarioId: sid, content, linkedExperiments: linked[sid] ?? [] });
+    const m = await api<Memo>("/api/memo", {
+      groupId,
+      scenarioId: sid,
+      content,
+      linkedExperiments: linked[sid] ?? [],
+    });
     patch(sid, (s) => applyMemo(s, m));
   };
 
@@ -325,13 +417,20 @@ export default function Home() {
         </div>
         <nav className="tabs">
           {TABS.map((t) => (
-            <button key={t.id} className={sid === t.id ? "active" : ""} onClick={() => setSid(t.id)}>
+            <button
+              key={t.id}
+              className={sid === t.id ? "active" : ""}
+              onClick={() => setSid(t.id)}
+            >
               {t.label} {gs.scenarios[t.id]?.solved && "✅"}
             </button>
           ))}
         </nav>
         <div className="topbar-right">
-          <button className="link small" onClick={() => setShowRules(!showRules)}>
+          <button
+            className="link small"
+            onClick={() => setShowRules(!showRules)}
+          >
             모델의 가정
           </button>
           <button
@@ -358,7 +457,11 @@ export default function Home() {
       )}
 
       <section className={`mission-banner${mainSolved ? " solved" : ""}`}>
-        <b>{mainSolved ? "🐸 미션 완료: 사라지고 있던 D의 정체를 밝혀냈습니다!" : `🚨 ${st.scenario.missionTitle}`}</b>
+        <b>
+          {mainSolved
+            ? "🐸 미션 완료: 사라지고 있던 D의 정체를 밝혀냈습니다!"
+            : `🚨 ${st.scenario.missionTitle}`}
+        </b>
         <p>
           {mainSolved
             ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하고, D가 사라지면 어떤 일이 일어날지 장기 실행으로 예측해 보세요."
@@ -373,14 +476,18 @@ export default function Home() {
               key={`reveal-${sid}`}
               groupId={groupId}
               state={st}
-              onLongRun={(r) => patch(sid, (s) => ({ ...s, longRuns: [...s.longRuns, r] }))}
+              onLongRun={(r) =>
+                patch(sid, (s) => ({ ...s, longRuns: [...s.longRuns, r] }))
+              }
             />
           )}
           <Simulator
             key={`sim-${sid}`}
             groupId={groupId}
             state={st}
-            onExperiment={(e) => patch(sid, (s) => ({ ...s, experiments: [...s.experiments, e] }))}
+            onExperiment={(e) =>
+              patch(sid, (s) => ({ ...s, experiments: [...s.experiments, e] }))
+            }
           />
           <RelationBuilder
             key={`rel-${sid}`}
@@ -417,14 +524,22 @@ export default function Home() {
             hintCap={gs.hintCap}
             aiMode={gs.aiMode}
             memo={drafts[sid] ?? ""}
-            onAi={(m) => patch(sid, (s) => ({ ...s, ai: [...s.ai, m], hintLevel: m.level }))}
+            onAi={(m) =>
+              patch(sid, (s) => ({
+                ...s,
+                ai: [...s.ai, m],
+                hintLevel: m.level,
+              }))
+            }
             ensureMemoSaved={saveMemo}
           />
           <ReportPanel
             key={`report-${sid}`}
             groupId={groupId}
             state={st}
-            onSubmitted={() => patch(sid, (s) => ({ ...s, reportCount: s.reportCount + 1 }))}
+            onSubmitted={() =>
+              patch(sid, (s) => ({ ...s, reportCount: s.reportCount + 1 }))
+            }
           />
         </aside>
       </div>
