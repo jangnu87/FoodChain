@@ -62,7 +62,7 @@ export interface ScenarioState {
 }
 
 export interface GroupState {
-  group: { id: string; classCode: string; groupNo: number };
+  group: { id: string; classCode: string; groupNo: number; members?: string[] };
   hintCap: number;
   aiMode: "llm" | "rule";
   scenarios: Record<string, ScenarioState>;

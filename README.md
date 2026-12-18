@@ -7,7 +7,7 @@
 
 ## 수업 흐름
 
-1. **입장**: 학급 코드(선택)와 조 번호를 입력합니다.
+1. **입장**: 학급 코드(선택), 조 번호, 학생 이름을 입력합니다. 같은 조로 입장한 학생 이름은 교사 대시보드에 조별로 모여 보이고, 리포트에는 제출한 학생 이름이 함께 기록됩니다.
 2. **발문과 난이도 선택**: "개체 D가 점점 줄어들고 있다. 생태 조사 연구원이 되어 먹이 관계를 밝혀 보자!" 뒤에 탐구할 생태계를 고릅니다.
    - 🌱 **3계층 · 기본**: 생물 A~F 6종 (생산자 3 - 1차 소비자 2 - 2차 소비자 1)
    - 🌳 **4계층 · 도전**: 생물 A~J 10종
@@ -119,7 +119,7 @@ npm run build
 
 ## 배포 (Supabase + Vercel)
 
-1. **Supabase**: 새 프로젝트를 만들고 SQL Editor에서 [`supabase/schema.sql`](supabase/schema.sql)을 실행합니다. RLS가 켜져 있고 정책이 없으므로, 서버의 service_role 키로만 접근할 수 있습니다.
+1. **Supabase**: 새 프로젝트를 만들고 SQL Editor에서 [`supabase/schema.sql`](supabase/schema.sql)을 실행합니다. RLS가 켜져 있고 정책이 없으므로, 서버의 service_role 키로만 접근할 수 있습니다. 이미 이전 버전 스키마로 만든 DB라면 같은 파일을 다시 실행하면 됩니다(`groups.members`, `reports.student_name` 열이 `add column if not exists`로 추가됩니다).
 2. **Vercel**: 이 저장소를 Import하고 Environment Variables에 아래 값을 등록합니다([`.env.example`](.env.example) 참고).
 
 | 변수 | 필수 | 설명 |

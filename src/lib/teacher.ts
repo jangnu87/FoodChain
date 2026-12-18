@@ -59,11 +59,11 @@ export async function overview(classCodeRaw: unknown) {
           : null,
         solved: Boolean(g.solved[sid]),
         longRuns: by(runs).map((r) => ({ option: r.option_key, prediction: r.prediction, createdAt: r.created_at })),
-        reports: by(reports).map((r) => ({ summary: r.summary, reflection: r.reflection, createdAt: r.created_at })),
+        reports: by(reports).map((r) => ({ summary: r.summary, reflection: r.reflection, studentName: r.student_name ?? "", createdAt: r.created_at })),
         stuck,
       };
     }
-    return { id: g.id, groupNo: g.group_no, updatedAt: g.updated_at, scenarios: per };
+    return { id: g.id, groupNo: g.group_no, members: g.members ?? [], updatedAt: g.updated_at, scenarios: per };
   });
 
   return {

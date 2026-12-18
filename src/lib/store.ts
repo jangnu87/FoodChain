@@ -12,6 +12,17 @@ export const EVENT_TABLES = [
 ] as const;
 export type EventTable = (typeof EVENT_TABLES)[number];
 
+/** 이름 목록에 새 이름을 중복 없이 더한다. */
+export function addMember(members: string[] | null | undefined, name: string): string[] {
+  const list = Array.isArray(members) ? members : [];
+  return name && !list.includes(name) ? [...list, name] : list;
+}
+
+/** 학생 이름: 앞뒤 공백 제거, 연속 공백 정리, 20자 제한 */
+export function normalizeStudentName(raw: unknown): string {
+  return typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, 20) : "";
+}
+
 export interface ClassRow {
   code: string;
   hint_cap: number;
@@ -22,6 +33,8 @@ export interface GroupRow {
   id: string;
   class_code: string;
   group_no: number;
+  /** 이 조로 입장한 학생 이름 목록 */
+  members: string[];
   /** 시나리오별 현재 힌트 단계 */
   hint_level: Record<string, number>;
   /** 시나리오별 직전 AI 발문 쟁점 */
@@ -77,6 +90,8 @@ export interface LongRunRow extends EventBase {
 export interface ReportRow extends EventBase {
   summary: unknown;
   reflection: string;
+  /** 리포트를 제출한 학생 이름 */
+  student_name?: string;
 }
 
 export type RowOf<T extends EventTable> = T extends "experiments"
@@ -96,7 +111,7 @@ export const DEFAULT_HINT_CAP = 2;
 interface Store {
   getClass(code: string): Promise<ClassRow>;
   setHintCap(code: string, cap: number): Promise<void>;
-  joinGroup(classCode: string, groupNo: number): Promise<GroupRow>;
+  joinGroup(classCode: string, groupNo: number, name: string): Promise<GroupRow>;
   getGroup(id: string): Promise<GroupRow | null>;
   updateGroup(id: string, patch: Partial<Pick<GroupRow, "hint_level" | "last_focus" | "solved">>): Promise<void>;
   listGroups(classCode: string): Promise<GroupRow[]>;
@@ -143,7 +158,7 @@ const memoryStore: Store = {
     const c = await this.getClass(code);
     memoryDb().classes.set(code, { ...c, hint_cap: cap });
   },
-  async joinGroup(classCode, groupNo) {
+  async joinGroup(classCode, groupNo, name) {
     const db = memoryDb();
     await this.getClass(classCode);
     const id = groupId(classCode, groupNo);
@@ -153,6 +168,7 @@ const memoryStore: Store = {
         id,
         class_code: classCode,
         group_no: groupNo,
+        members: [],
         hint_level: {},
         last_focus: {},
         solved: {},
@@ -161,6 +177,7 @@ const memoryStore: Store = {
       };
       db.groups.set(id, row);
     }
+    row.members = addMember(row.members, name);
     return structuredClone(row);
   },
   async getGroup(id) {
@@ -223,7 +240,7 @@ function supabaseStore(client: SupabaseClient): Store {
       await this.getClass(code);
       must(await client.from("classes").update({ hint_cap: cap }).eq("code", code));
     },
-    async joinGroup(classCode, groupNo) {
+    async joinGroup(classCode, groupNo, name) {
       await this.getClass(classCode);
       const id = groupId(classCode, groupNo);
       must(
@@ -231,7 +248,12 @@ function supabaseStore(client: SupabaseClient): Store {
           .from("groups")
           .upsert({ id, class_code: classCode, group_no: groupNo }, { onConflict: "id", ignoreDuplicates: true }),
       );
-      return must(await client.from("groups").select("*").eq("id", id).single()) as GroupRow;
+      const row = must(await client.from("groups").select("*").eq("id", id).single()) as GroupRow;
+      const members = addMember(row.members, name);
+      if (members.length !== (row.members ?? []).length) {
+        must(await client.from("groups").update({ members }).eq("id", id));
+      }
+      return { ...row, members };
     },
     async getGroup(id) {
       return must(await client.from("groups").select("*").eq("id", id).maybeSingle()) as GroupRow | null;

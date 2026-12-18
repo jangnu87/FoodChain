@@ -8,7 +8,7 @@ import {
   sanitizeRelations,
   type Direction,
 } from "./sim";
-import { store, type AiRow, type ExperimentRow, type GroupRow, type MemoRow } from "./store";
+import { normalizeStudentName, store, type AiRow, type ExperimentRow, type GroupRow, type MemoRow } from "./store";
 import { DIAGNOSIS_TYPES, isSafeQuestion, ruleBasedTutor, type DiagnosisType, type TutorExperiment } from "./tutor";
 import { callLLMJson, llmConfigured } from "./llm";
 
@@ -325,8 +325,9 @@ export async function buildSummary(group: GroupRow, s: Scenario) {
   };
 }
 
-export async function submitReport(group: GroupRow, s: Scenario, reflection: unknown) {
+export async function submitReport(group: GroupRow, s: Scenario, reflection: unknown, studentName?: unknown) {
   const text = typeof reflection === "string" ? reflection.trim().slice(0, 3000) : "";
+  const name = normalizeStudentName(studentName);
   const summary = await buildSummary(group, s);
   const row = await store().insert("reports", {
     class_code: group.class_code,
@@ -334,6 +335,7 @@ export async function submitReport(group: GroupRow, s: Scenario, reflection: unk
     scenario_id: s.id,
     summary,
     reflection: text,
+    student_name: name,
   });
   return { summary, reflection: text, createdAt: row.created_at };
 }
@@ -379,7 +381,7 @@ export async function groupState(group: GroupRow) {
   }
   const cls = await store().getClass(group.class_code);
   return {
-    group: { id: group.id, classCode: group.class_code, groupNo: group.group_no },
+    group: { id: group.id, classCode: group.class_code, groupNo: group.group_no, members: group.members ?? [] },
     hintCap: cls.hint_cap,
     aiMode: llmConfigured() ? "llm" : "rule",
     scenarios,

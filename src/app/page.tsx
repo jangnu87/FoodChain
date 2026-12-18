@@ -16,6 +16,7 @@ import {
 } from "@/components/client";
 
 const LS_GROUP = "fw:group";
+const LS_NAME = "fw:name";
 const relKey = (g: string, s: string) => `fw:rels:${g}:${s}`;
 
 function Assumptions({ compact = false }: { compact?: boolean }) {
@@ -39,6 +40,7 @@ function Assumptions({ compact = false }: { compact?: boolean }) {
 function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
   const [classCode, setClassCode] = useState("");
   const [groupNo, setGroupNo] = useState("");
+  const [studentName, setStudentName] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -47,7 +49,9 @@ function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
     setBusy(true);
     setError("");
     try {
-      onJoined(await api<GroupState>("/api/join", { classCode, groupNo: Number(groupNo) }));
+      const g = await api<GroupState>("/api/join", { classCode, groupNo: Number(groupNo), studentName });
+      localStorage.setItem(LS_NAME, studentName.replace(/\s+/g, " ").trim().slice(0, 20));
+      onJoined(g);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -77,8 +81,19 @@ function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
               autoFocus
             />
           </label>
+          <label>
+            이름
+            <input
+              value={studentName}
+              onChange={(e) => setStudentName(e.target.value)}
+              placeholder="예: 김민지"
+              maxLength={20}
+              autoComplete="name"
+              required
+            />
+          </label>
           {error && <p className="error">{error}</p>}
-          <button className="btn primary big" disabled={busy || !groupNo}>
+          <button className="btn primary big" disabled={busy || !groupNo || !studentName.trim()}>
             {busy ? "입장 중…" : "탐구 시작하기"}
           </button>
         </form>
@@ -90,12 +105,24 @@ function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
   );
 }
 
-function Briefing({ state, groupNo, onStart }: { state: ScenarioState; groupNo: number; onStart: (sid: string) => void }) {
+function Briefing({
+  state,
+  groupNo,
+  studentName,
+  onStart,
+}: {
+  state: ScenarioState;
+  groupNo: number;
+  studentName: string;
+  onStart: (sid: string) => void;
+}) {
   const s = state.scenario;
   return (
     <main className="briefing">
       <div className="briefing-card">
-        <span className="pill">{groupNo}조 · 2차시 · 본 탐구</span>
+        <span className="pill">
+          {groupNo}조{studentName ? ` · ${studentName}` : ""} · 2차시 · 본 탐구
+        </span>
         <h1 className="mission-title">🚨 {s.missionTitle}</h1>
         {s.mission.slice(0, -1).map((m) => (
           <p key={m} className="mission-text">
@@ -152,7 +179,8 @@ function ReportPanel({ groupId, state, onSubmitted }: { groupId: string; state: 
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ summary: ReportSummary }>("/api/report", { groupId, scenarioId: state.scenario.id, reflection });
+      const studentName = localStorage.getItem(LS_NAME) ?? "";
+      const r = await api<{ summary: ReportSummary }>("/api/report", { groupId, scenarioId: state.scenario.id, reflection, studentName });
       setDone(r.summary);
       onSubmitted();
     } catch (e) {
@@ -207,9 +235,11 @@ export default function Home() {
   const [linked, setLinked] = useState<Record<string, number[]>>({});
   const [rels, setRels] = useState<Record<string, Relation[]>>({});
   const [showRules, setShowRules] = useState(false);
+  const [studentName, setStudentName] = useState("");
 
   const adopt = useCallback((g: GroupState, resumed: boolean) => {
     setGs(g);
+    setStudentName(localStorage.getItem(LS_NAME) ?? "");
     localStorage.setItem(LS_GROUP, g.group.id);
     const d: Record<string, string> = {};
     const l: Record<string, number[]> = {};
@@ -258,6 +288,7 @@ export default function Home() {
       <Briefing
         state={gs.scenarios.main3}
         groupNo={gs.group.groupNo}
+        studentName={studentName}
         onStart={(id) => {
           setSid(id);
           setPhase("work");
@@ -289,7 +320,7 @@ export default function Home() {
           🕸️ <b>미지의 먹이 그물을 찾아라</b>
           <span className="pill">
             {gs.group.classCode !== "default" ? `${gs.group.classCode} · ` : ""}
-            {gs.group.groupNo}조
+            {gs.group.groupNo}조{studentName ? ` · ${studentName}` : ""}
           </span>
         </div>
         <nav className="tabs">
@@ -307,6 +338,7 @@ export default function Home() {
             className="link small"
             onClick={() => {
               localStorage.removeItem(LS_GROUP);
+              localStorage.removeItem(LS_NAME);
               setGs(null);
               setPhase("join");
             }}

@@ -18,7 +18,7 @@ interface ScenarioStats {
   lastSubmission: { correct: number; wrong: number; missing: number } | null;
   solved: boolean;
   longRuns: { option: string; prediction: string; createdAt?: string }[];
-  reports: { summary: Record<string, unknown>; reflection: string; createdAt?: string }[];
+  reports: { summary: Record<string, unknown>; reflection: string; studentName?: string; createdAt?: string }[];
   stuck: string[];
 }
 
@@ -27,7 +27,7 @@ interface Overview {
   hintCap: number;
   storage: "supabase" | "memory";
   aiMode: "llm" | "rule";
-  groups: { id: string; groupNo: number; updatedAt: string; scenarios: Record<string, ScenarioStats> }[];
+  groups: { id: string; groupNo: number; members?: string[]; updatedAt: string; scenarios: Record<string, ScenarioStats> }[];
   verification: { scenarioId: string; title: string; checked: number; issues: unknown[] }[];
   answerKeys: ({ scenarioId: string; title: string } & RevealData)[];
 }
@@ -215,6 +215,7 @@ export default function TeacherPage() {
                       <tr className={`clickable${s.stuck.length ? " row-warn" : ""}${s.solved ? " row-ok" : ""}`} onClick={() => setOpen(isOpen ? null : g.id)}>
                         <td>
                           <b>{g.groupNo}조</b>
+                          {g.members?.length ? <div className="muted small">{g.members.join(", ")}</div> : null}
                         </td>
                         <td>{s.experimentCount}</td>
                         <td className="small">{s.testedTargets.map(label).join(" ") || "-"}</td>
@@ -267,7 +268,10 @@ export default function TeacherPage() {
                                 {s.reports.length === 0 && <p className="muted small">(없음)</p>}
                                 {[...s.reports].reverse().map((r, i) => (
                                   <div key={i} className="ai-log">
-                                    <div className="muted small">{r.createdAt ? new Date(r.createdAt).toLocaleString("ko-KR") : ""}</div>
+                                    <div className="muted small">
+                                      {r.studentName ? <b>{r.studentName} · </b> : null}
+                                      {r.createdAt ? new Date(r.createdAt).toLocaleString("ko-KR") : ""}
+                                    </div>
                                     <div>{r.reflection || "(소감 없음)"}</div>
                                     <details>
                                       <summary className="small">자동 요약</summary>

@@ -13,6 +13,7 @@ create table if not exists groups (
   id text primary key,                       -- `${class_code}:${group_no}`
   class_code text not null references classes(code) on delete cascade,
   group_no int not null,
+  members jsonb not null default '[]'::jsonb, -- 이 조로 입장한 학생 이름
   hint_level jsonb not null default '{}'::jsonb,
   last_focus jsonb not null default '{}'::jsonb,
   solved jsonb not null default '{}'::jsonb,
@@ -92,8 +93,13 @@ create table if not exists reports (
   scenario_id text not null,
   summary jsonb not null,
   reflection text not null default '',
+  student_name text not null default '',
   created_at timestamptz not null default now()
 );
+
+-- 이전 버전 스키마로 만든 DB를 위한 열 추가
+alter table groups add column if not exists members jsonb not null default '[]'::jsonb;
+alter table reports add column if not exists student_name text not null default '';
 
 do $$
 declare t text;
