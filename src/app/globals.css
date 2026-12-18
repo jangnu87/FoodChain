@@ -241,5 +241,16 @@ textarea.memo { width: 100%; resize: vertical; min-height: 70px; line-height: 1.
 .period-row input[type="range"] { flex: 1; min-width: 140px; max-width: 320px; accent-color: var(--brand, #2f855a); }
 .period-row b { min-width: 5.5em; }
 .period-note { background: #fff8e6; border: 1px solid #f3d98b; border-radius: 8px; padding: 8px 10px; font-size: 0.88rem; margin: 0 0 10px; }
-.chart .period-marker { stroke: #2b6cb0; stroke-width: 1.5; stroke-dasharray: 3 3; }
-.chart .tick.clickable { cursor: pointer; }
+
+/* 개체 수 막대그래프 + 시간 경과 */
+.time-controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.time-now { margin-left: auto; font-size: 0.95rem; }
+.chart .bar { transition: y 0.45s ease, height 0.45s ease; }
+.bar-up { fill: #38a169; background: #38a169; }
+.bar-down { fill: #e05252; background: #e05252; }
+.bar-same { fill: #a0aec0; background: #a0aec0; }
+.bar-target { fill: #2b6cb0; background: #2b6cb0; }
+.chart .bar-base { stroke: #1a202c; stroke-width: 2; }
+.chart .bar-value { font-size: 12px; font-weight: 700; fill: #1a202c; }
+.chart .bar-label { font-size: 13px; fill: var(--muted); }
+.legend-chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 8px; vertical-align: -1px; }

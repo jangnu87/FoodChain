@@ -25,8 +25,12 @@ export default function Simulator({
   const exps = state.experiments;
   const shown = exps.find((e) => e.expNo === viewNo) ?? exps[exps.length - 1] ?? null;
   const maxPeriod = Math.max(1, ...exps.map((e) => (e.series ? Object.values(e.series)[0].length - 1 : 1)));
-  const valueAt = (e: Experiment, id: string, p: number) => (p === 1 ? e.after[id] : (e.series?.[id]?.[p] ?? e.after[id]));
-  const periodText = (p: number) => (p === 1 ? "한 시기 뒤" : `${p}시기 뒤`);
+  const valueAt = (e: Experiment, id: string, p: number) => {
+    if (p === 1) return e.after[id];
+    if (p === 0) return e.series?.[id]?.[0] ?? (id === e.target ? e.after[id] : e.before[id]);
+    return e.series?.[id]?.[p] ?? e.after[id];
+  };
+  const periodText = (p: number) => (p === 0 ? "조작 직후" : p === 1 ? "한 시기 뒤" : `${p}시기 뒤`);
   const label = (id: string) => s.organisms.find((o) => o.id === id)?.label ?? id;
   const display = (id: string) => {
     const o = s.organisms.find((x) => x.id === id);
@@ -109,7 +113,7 @@ export default function Simulator({
             <input
               id="period"
               type="range"
-              min={1}
+              min={0}
               max={maxPeriod}
               value={Math.min(period, maxPeriod)}
               onChange={(e) => setPeriod(Number(e.target.value))}
@@ -175,13 +179,14 @@ export default function Simulator({
             <div>
               <p className="result-title">
                 <b>실험 {String(shown.expNo).padStart(2, "0")}</b> · {display(shown.target)}의 개체 수를{" "}
-                <b className={shown.changePct > 0 ? "up" : "down"}>{changeLabel(shown.changePct)}</b> 바꾼 뒤 시기별 변화
+                <b className={shown.changePct > 0 ? "up" : "down"}>{changeLabel(shown.changePct)}</b> 바꾼 뒤 시간에 따른 개체 수
               </p>
               {shown.series ? (
                 <PopulationChart
-                  lines={s.organisms.map((o) => ({ id: o.id, label: display(o.id), base: o.N, values: shown.series![o.id] }))}
+                  bars={s.organisms.map((o) => ({ id: o.id, label: display(o.id), base: o.N, values: shown.series![o.id] }))}
                   targetId={shown.target}
                   period={Math.min(period, maxPeriod)}
+                  maxPeriod={maxPeriod}
                   onPeriod={setPeriod}
                 />
               ) : (
