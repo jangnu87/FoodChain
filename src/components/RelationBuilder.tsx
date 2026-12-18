@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import FoodWebBoard, { type BoardLayout, type DrawMode } from "./FoodWebBoard";
+import More from "./More";
 import { api, type Relation, type RevealData, type ScenarioState, type Submission } from "./client";
 
 function key(r: Relation) {
@@ -102,7 +103,14 @@ export default function RelationBuilder({
     <section className="card">
       <header className="card-head">
         <h2>🕸️ 먹이 관계도 만들기</h2>
-        <span className="muted">생물을 영양 단계별로 배치하고 화살표로 관계를 그리세요</span>
+        <More label="사용 방법">
+          생물을 영양 단계별로 배치하고 화살표로 관계를 그리세요.
+          <br />
+          생물을 끌어서 판 안에 놓으세요. 같은 높이에 놓은 생물은 같은 영양 단계로 정렬됩니다.
+          <br />
+          <span className="legend-eats">→ 화살표: 먹이 → 포식자 (에너지가 이동하는 방향)</span>
+          {s.allowCompetition && <span className="legend-competes"> · - - 점선: 경쟁 관계</span>}
+        </More>
       </header>
 
       <div className="builder">
@@ -116,7 +124,7 @@ export default function RelationBuilder({
         )}
         <span className="muted small">
           {mode === "off"
-            ? "생물을 끌어서 판 안에 놓으세요. 같은 높이에 놓은 생물은 같은 영양 단계로 정렬됩니다."
+            ? "생물을 판 안으로 끌어다 놓으세요."
             : mode === "eats"
               ? picked
                 ? `${label(picked)}이(가) 먹는 생물(먹이)을 클릭하세요. (같은 생물을 다시 누르면 취소)`
@@ -138,11 +146,6 @@ export default function RelationBuilder({
         onPick={pick}
         disabled={state.solved}
       />
-      <p className="legend muted small">
-        <span className="legend-eats">→ 화살표: 먹이 → 포식자 (에너지가 이동하는 방향)</span>
-        {s.allowCompetition && <span className="legend-competes"> · - - 점선: 경쟁 관계</span>}
-      </p>
-
       {relations.length > 0 ? (
         <ul className="rel-list">
           {relations.map((r) => (
@@ -164,7 +167,7 @@ export default function RelationBuilder({
           ))}
         </ul>
       ) : (
-        <p className="muted small">아직 그린 관계가 없어요.</p>
+        <p className="muted small">아직 그린 관계가 없어요. (→ 화살표: 먹이 → 포식자)</p>
       )}
 
       <div className="submit-row">

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PopulationChart from "./PopulationChart";
+import More from "./More";
 import { BIG_CHANGE_PCT, fmtPct, impactAt } from "@/lib/recovery";
 import { api, changeLabel, dir, DIR_SYMBOL, DIR_TEXT, type Experiment, type ScenarioState } from "./client";
 
@@ -71,7 +72,7 @@ export default function Simulator({
     <section className="card">
       <header className="card-head">
         <h2>🔬 개체 수 조절 실험</h2>
-        <span className="muted">한 번에 한 생물만 조작 · 매 실험은 같은 초기 상태에서 시작 · 최대 10시기까지 관찰</span>
+        <More label="실험 규칙">한 번에 한 생물만 조작 · 매 실험은 같은 초기 상태에서 시작 · 최대 10시기까지 관찰</More>
       </header>
 
       <div className="step-label">① 조작할 생물을 고르세요</div>
@@ -83,7 +84,7 @@ export default function Simulator({
             onClick={() => setTarget(o.id)}
             aria-pressed={target === o.id}
           >
-            <span className="org-icon">{o.emoji ?? "❔"}</span>
+            {o.emoji && <span className="org-icon">{o.emoji}</span>}
             <span className="org-label">{o.label}</span>
             <span className="org-n">{o.N.toLocaleString()}마리</span>
           </button>
@@ -154,11 +155,11 @@ export default function Simulator({
             const selfTarget = shown.target === focusId;
             return (
               <div className={`focus-watch ${im.focusPct > 0.5 ? "up" : im.focusPct < -0.5 ? "down" : ""}`}>
-                <div>
-                  <b>🐸 {label(focusId)} 관찰</b>{" "}
-                  <span className="muted small">(실험 {String(shown.expNo).padStart(2, "0")} · {periodText(p)})</span>
-                </div>
                 <div className="focus-watch-row">
+                  <span>
+                    <b>🐸 {label(focusId)} 관찰</b>{" "}
+                    <span className="muted small">(실험 {String(shown.expNo).padStart(2, "0")} · {periodText(p)})</span>
+                  </span>
                   <span>
                     {label(focusId)}: {fN.toLocaleString()} → <b>{fNow.toLocaleString()}</b>{" "}
                     <b className={im.focusPct > 0.5 ? "up" : im.focusPct < -0.5 ? "down" : ""}>({fmtPct(im.focusPct)})</b>
@@ -171,9 +172,9 @@ export default function Simulator({
                     {BIG_CHANGE_PCT}% 이상 감소: <b className={im.bigDrops.length ? "down" : ""}>{names(im.bigDrops)}</b>
                   </span>
                 </div>
-                <p className="muted small">
+                <More label="기록 안내">
                   이 조작은 {label(focusId)}의 회복에 도움이 될까요? 다른 생물에게는 어떤 영향을 주나요? 연구 노트에 <b>가설</b>과 <b>실험 결과</b>로 기록해 보세요.
-                </p>
+                </More>
               </div>
             );
           })()}
@@ -219,6 +220,7 @@ export default function Simulator({
                   </tbody>
                 </table>
               </div>
+              <More label="표 읽는 법 · 생각해 볼 질문">
               <p className="muted small">
                 🌱 = {maxPeriod}시기 뒤 {label(focusId)}가 늘어난 조작 · 생태계 흔들림 = {label(focusId)}와 조작한 생물을 뺀 나머지 생물의 평균 변화율(원래 개체 수 대비)
               </p>
@@ -226,6 +228,7 @@ export default function Simulator({
                 💬 {label(focusId)}를 늘리는 방법은 몇 가지인가요? 그중 다른 생물을 가장 덜 흔드는 방법은 무엇인가요? 한 시기 뒤와 {maxPeriod}시기 뒤의 결과가
                 다르다면 그 이유를 먹이 관계로 설명할 수 있나요?
               </p>
+              </More>
             </div>
           )}
 

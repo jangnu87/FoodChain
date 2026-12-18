@@ -6,6 +6,7 @@ import Simulator from "@/components/Simulator";
 import RelationBuilder from "@/components/RelationBuilder";
 import { AiPanel, MemoPad } from "@/components/ResearchNotes";
 import RevealPanel from "@/components/RevealPanel";
+import More from "@/components/More";
 import {
   api,
   MODEL_ASSUMPTIONS,
@@ -449,6 +450,7 @@ export default function Home() {
       <section
         className={`mission-banner${mainSolved || revealed ? " solved" : ""}`}
       >
+        <div className="mission-row">
         <b>
           {revealed
             ? conservation
@@ -456,13 +458,6 @@ export default function Home() {
               : "🐸 D의 정체가 공개되었습니다"
             : `🚨 ${st.scenario.missionTitle}`}
         </b>
-        <p>
-          {revealed
-            ? conservation
-              ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하세요. 회복 전략을 장기 실행으로 시험한 뒤, 모둠 토의 과제에 근거를 들어 답해 보세요."
-              : "아래에서 실제 먹이 그물과 D의 이야기를 확인하고, 여러분이 그린 관계도와 비교해 보세요."
-            : st.scenario.mission[st.scenario.mission.length - 1]}
-        </p>
         {conservation && (
           <ol className="goal-steps">
             <li className={st.solved ? "done" : revealed ? "" : "active"}>
@@ -479,6 +474,16 @@ export default function Home() {
               ③ 정체 공개 · 모둠 토의 {st.discussions.length > 0 && "✅"}
             </li>
           </ol>
+        )}
+        </div>
+        {revealed ? (
+          <p>
+            {conservation
+              ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하세요. 회복 전략을 장기 실행으로 시험한 뒤, 모둠 토의 과제에 근거를 들어 답해 보세요."
+              : "아래에서 실제 먹이 그물과 D의 이야기를 확인하고, 여러분이 그린 관계도와 비교해 보세요."}
+          </p>
+        ) : (
+          <More label="미션 설명">{st.scenario.mission[st.scenario.mission.length - 1]}</More>
         )}
       </section>
 

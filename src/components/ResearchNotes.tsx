@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import More from "./More";
 import { api, changeLabel, type AiMessage, type Experiment, type Memo, type ScenarioState } from "./client";
 import { BIG_CHANGE_PCT, fmtPct, impactAt } from "@/lib/recovery";
 
@@ -120,7 +121,7 @@ export function MemoPad({
             ? `예) A를 늘리면 B가 줄어든다. → 추론: …\n[가설] ○를 줄이면 ${F}가 늘어날 것이다. 왜냐하면 …\n[실험 결과] ${F} +○%, 생태계 흔들림 ±○%\n\n먹이 관계를 밝히면서 ${F}를 회복시킬 방법도 가설 → 실험 → 결과 순서로 기록해 보세요.`
             : "예) A를 늘리면 B가 줄어든다.\n예) B를 늘리면 A가 늘어난다.\n→ 추론: 두 실험을 함께 보면 …\n\n실험 결과, 명제, 추론 근거를 자유롭게 적어 보세요."
         }
-        rows={9}
+        rows={7}
       />
       {state.experiments.length > 0 && (
         <div className="link-exps">
@@ -218,9 +219,9 @@ export function AiPanel({
           {aiMode === "llm" ? "외부 AI" : "데모 모드"}
         </span>
       </header>
-      <p className="muted small">
+      <More label="AI 도우미 안내">
         AI는 정답을 알려 주지 않아요. 질문을 통해 여러분이 스스로 근거를 점검하도록 돕습니다. (힌트 단계 상한: {hintCap}단계)
-      </p>
+      </More>
       <div className="chat">
         {msgs.length === 0 && <p className="muted">메모를 쓴 뒤 &lsquo;메모 피드백 받기&rsquo;를 누르거나, 막히는 점을 질문해 보세요.</p>}
         {msgs.map((m, i) => (

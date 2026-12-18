@@ -112,29 +112,29 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand-soft)
 .tabs.small { display: inline-flex; margin: 12px 0 6px; }
 .tabs.small button { padding: 4px 10px; font-size: 0.85rem; }
 .rules-pop { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; margin-top: 10px; box-shadow: var(--shadow); }
-.mission-banner { margin: 12px 0; padding: 12px 16px; border-radius: var(--radius); background: linear-gradient(90deg, #fdecea, #fff7ec); border: 1px solid #f6d2cc; }
+.mission-banner { margin: 10px 0; padding: 8px 14px; border-radius: var(--radius); background: linear-gradient(90deg, #fdecea, #fff7ec); border: 1px solid #f6d2cc; }
 .mission-banner.solved { background: linear-gradient(90deg, #e2f3ea, #f1f8e6); border-color: #c4e3d2; }
 .mission-banner p { margin: 2px 0 0; font-size: 0.92rem; }
 .layout { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
-.col-main, .col-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.col-main, .col-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .col-side { position: sticky; top: 64px; }
 @media (max-width: 960px) {
   .layout { grid-template-columns: 1fr; }
   .col-side { position: static; }
 }
-.card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 18px; border: 1px solid var(--line); }
-.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.card { background: var(--card); border-radius: var(--radius); box-shadow: 0 1px 2px rgba(20, 40, 30, 0.05); padding: 14px 16px; border: 1px solid var(--line); }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
 .card-head h2 { margin: 0; }
-.step-label { font-weight: 700; font-size: 0.9rem; color: var(--brand); margin-top: 10px; }
+.step-label { font-weight: 700; font-size: 0.86rem; color: var(--brand); margin-top: 8px; }
 .foot { text-align: center; margin-top: 24px; }
 
 /* 생물 카드 */
-.org-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; margin: 8px 0; }
-.org { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 2px solid var(--line); background: #fafcfb; border-radius: 12px; transition: transform 0.1s, border-color 0.15s; }
+.org-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; margin: 6px 0; }
+.org { display: flex; flex-direction: column; align-items: center; gap: 0; padding: 6px 4px; border: 1.5px solid var(--line); background: #fafcfb; border-radius: 12px; transition: transform 0.1s, border-color 0.15s; }
 .org:hover { transform: translateY(-1px); border-color: var(--brand-2); }
 .org.selected { border-color: var(--brand); background: var(--brand-soft); }
-.org-icon { font-size: 1.3rem; }
-.org-label { font-size: 1.25rem; font-weight: 800; color: var(--brand); }
+.org-icon { font-size: 1.1rem; }
+.org-label { font-size: 1.1rem; font-weight: 800; color: var(--brand); }
 .org-n { font-size: 0.78rem; color: var(--muted); }
 
 /* 표 */
@@ -293,3 +293,28 @@ textarea.memo { width: 100%; resize: vertical; min-height: 70px; line-height: 1.
 .goal-steps.brief { flex-direction: column; gap: 6px; margin: 10px 0 4px; }
 .goal-steps.brief li { flex-direction: column; align-items: flex-start; gap: 2px; border-radius: 10px; padding: 8px 12px; color: var(--ink, inherit); font-size: 0.95rem; }
 .goal-steps.brief li span { color: var(--muted); font-size: 0.86rem; }
+
+/* 단순화: 부가 설명 접기 */
+.more { font-size: 0.84rem; color: var(--muted); }
+.more > summary { cursor: pointer; list-style: none; display: inline-block; padding: 1px 8px; border-radius: 999px; background: #f2f5f3; font-weight: 600; user-select: none; }
+.more > summary::-webkit-details-marker { display: none; }
+.more > summary:hover { color: var(--brand); }
+.more[open] > summary { background: var(--brand-soft); color: var(--brand); }
+.more-body { margin-top: 6px; padding: 8px 10px; border-left: 3px solid var(--brand-soft); background: #fafcfb; border-radius: 0 8px 8px 0; line-height: 1.6; }
+.more-body p { margin: 2px 0; }
+.card-head .more { margin-left: auto; }
+.card-head .more[open] { flex-basis: 100%; }
+.mission-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.mission-row .goal-steps { margin: 0; }
+.mission-banner .more { margin-top: 4px; }
+.focus-watch .more { margin-top: 4px; }
+.discussion .more { margin: 4px 0 8px; }
+.longrun .more { margin-bottom: 8px; }
+.reveal > .more { margin: 6px 0; }
+.endangered { padding: 12px 14px; }
+.endangered .big-emoji { font-size: 2.2rem; }
+.endangered p, .endangered .two-col { font-size: 0.9rem; }
+.endangered .two-col { gap: 4px 16px; }
+.endangered h4 { margin: 6px 0 2px; }
+.endangered li { margin: 1px 0; }
+@media (min-width: 520px) { .endangered .two-col { grid-template-columns: 1fr 1fr; } }

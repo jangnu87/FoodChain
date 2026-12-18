@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import FoodWebGraph from "./FoodWebGraph";
+import More from "./More";
 import { api, changeLabel, withSubjectParticle, type LongRunResult, type RevealData, type ScenarioState } from "./client";
 import { BIG_CHANGE_PCT, fmtPct, impactAt } from "@/lib/recovery";
 
@@ -134,6 +135,7 @@ function Discussion({
     <div className="discussion">
       <h3>🗣️ 모둠 토의 과제</h3>
       <blockquote>{DISCUSSION_TASK}</blockquote>
+      <More label="토의 가이드 (근거 1·2 · 생태계 평형 · 현실 적용)">
       <ul>
         <li>
           <b>근거 1 · 실험:</b> {focusName}를 늘린 조작은 어떤 실험이었나요? (실험 번호와 개체 수 변화를 인용하세요. &lsquo;🐸 회복 작전&rsquo; 표 참고)
@@ -148,6 +150,7 @@ function Discussion({
           <b>현실 적용:</b> 실제 {focusName} 보전 활동(서식지 복원, 농약 줄이기 등)과 연결해 보고, 교육용 모델과 실제 생태계의 차이도 생각해 보세요.
         </li>
       </ul>
+      </More>
       <textarea
         className="memo"
         rows={6}
@@ -239,6 +242,7 @@ export default function RevealPanel({
         showNames
         title="실제 먹이 그물"
       />
+      <More label="생물 정체 표 보기 (라벨 · 생물 · 영양 단계)">
       <div className="table-wrap">
         <table className="result-table">
           <thead>
@@ -264,6 +268,7 @@ export default function RevealPanel({
           </tbody>
         </table>
       </div>
+      </More>
 
       {focus && (
         <div className="endangered">
@@ -307,7 +312,7 @@ export default function RevealPanel({
             🔭 장기 실행: {conservation && `${focusName} 회복 전략 시험 · `}
             {withSubjectParticle(focusName)} 사라진다면?
           </h3>
-          <p className="muted">
+          <More label="장기 실행이란?">
             관계를 찾을 때는 한 시기 뒤의 직접 효과를 근거로 삼았어요. 장기 실행에서는 조작을 유지한 채 30시기까지 계산하므로, 다른 생물을 거치는 <b>간접 효과</b>가
             끝까지 어떻게 퍼지는지 볼 수 있습니다.{" "}
             {conservation && (
@@ -316,7 +321,7 @@ export default function RevealPanel({
               </>
             )}
             실행 전에 먼저 예측을 적어 보세요.
-          </p>
+          </More>
           <div className="chip-row">
             {conservation && (
               <button className={`chip${opt === "custom" ? " selected" : ""}`} onClick={() => setOpt("custom")}>
