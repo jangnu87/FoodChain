@@ -78,7 +78,7 @@ const GOLDEN_FROG: FocusInfo = {
 export const MAIN_SCENARIO: Scenario = {
   id: "main",
   title: "미지의 먹이 그물을 찾아라 (4계층)",
-  session: "2차시 · 본 탐구 4계층",
+  session: "3차시 · 본 탐구 4계층",
   namesPublic: false,
   missionTitle: "생물 D가 사라지고 있다!",
   mission: [
@@ -186,7 +186,7 @@ export const PRACTICE_SCENARIO: Scenario = {
   coefficients: COEFFICIENTS,
 };
 
-/** 화면 탭 순서: 1차시 연습 → 2차시 3계층(기본) → 2차시 4계층(도전) */
+/** 화면 탭 순서: 1차시 연습(숨김) → 2차시 3계층(기본) → 3차시 4계층(도전) */
 export const SCENARIOS: Record<string, Scenario> = {
   [PRACTICE_SCENARIO.id]: PRACTICE_SCENARIO,
   [MAIN3_SCENARIO.id]: MAIN3_SCENARIO,

@@ -179,7 +179,7 @@ export default function TeacherPage() {
         <nav className="tabs">
           {[
             ["main3", "2차시 3계층"],
-            ["main", "2차시 4계층"],
+            ["main", "3차시 4계층"],
           ].map(([id, label]) => (
             <button
               key={id}

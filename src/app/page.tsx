@@ -150,7 +150,7 @@ function Briefing({
     <main className="briefing">
       <div className="briefing-card">
         <span className="pill">
-          {groupNo}조{studentName ? ` · ${studentName}` : ""} · 2차시 · 본 탐구
+          {groupNo}조{studentName ? ` · ${studentName}` : ""} · 2~3차시 · 본 탐구
         </span>
         <h1 className="mission-title">🚨 {s.missionTitle}</h1>
         {s.mission.slice(0, -1).map((m) => (
@@ -221,7 +221,7 @@ const LEVELS = [
 
 const TABS = [
   { id: "main3", label: "2차시 3계층" },
-  { id: "main", label: "2차시 4계층" },
+  { id: "main", label: "3차시 4계층" },
 ];
 
 function applyMemo(s: ScenarioState, m: Memo): ScenarioState {

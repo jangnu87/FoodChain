@@ -1,4 +1,5 @@
 import type { Relation, Scenario } from "./scenarios";
+import { allAllowedChanges, isAllowedChange } from "./changes";
 
 export type Matrix = Record<string, Record<string, number>>;
 
@@ -85,7 +86,7 @@ export function runDiscrimination(
   periods = MAX_PERIODS,
 ): ExperimentResult {
   if (!s.organisms.some((o) => o.id === target)) throw new Error("알 수 없는 생물입니다.");
-  if (!s.allowedChanges.includes(changePct)) throw new Error("허용되지 않은 조작 폭입니다.");
+  if (!isAllowedChange(s, changePct)) throw new Error("조작 폭은 -90% ~ -10% 또는 +10% ~ +200% 사이의 정수로 입력해 주세요.");
   const c = interactionMatrix(s);
   const before: Record<string, number> = {};
   const manipulated: Record<string, number> = {};
@@ -223,7 +224,7 @@ export interface VerificationIssue {
 export function verifyScenario(s: Scenario): VerificationIssue[] {
   const issues: VerificationIssue[] = [];
   for (const t of s.organisms) {
-    for (const pct of s.allowedChanges) {
+    for (const pct of allAllowedChanges(s)) {
       const res = runDiscrimination(s, t.id, pct);
       for (const o of s.organisms) {
         if (o.id === t.id) continue;

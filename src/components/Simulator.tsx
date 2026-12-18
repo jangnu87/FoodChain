@@ -4,6 +4,7 @@ import { useState } from "react";
 import PopulationChart from "./PopulationChart";
 import More from "./More";
 import { BIG_CHANGE_PCT, fmtPct, impactAt } from "@/lib/recovery";
+import { CUSTOM_CHANGE, isAllowedChange } from "@/lib/changes";
 import { api, changeLabel, dir, DIR_SYMBOL, DIR_TEXT, type Experiment, type ScenarioState } from "./client";
 
 export default function Simulator({
@@ -18,6 +19,7 @@ export default function Simulator({
   const s = state.scenario;
   const [target, setTarget] = useState<string | null>(null);
   const [pct, setPct] = useState<number | null>(null);
+  const [customPct, setCustomPct] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [viewNo, setViewNo] = useState<number | null>(null);
@@ -27,6 +29,8 @@ export default function Simulator({
   const exps = state.experiments;
   const shown = exps.find((e) => e.expNo === viewNo) ?? exps[exps.length - 1] ?? null;
   const maxPeriod = Math.max(1, ...exps.map((e) => (e.series ? Object.values(e.series)[0].length - 1 : 1)));
+  const livePeriod = Math.min(period, maxPeriod);
+  const customValid = customPct.trim() !== "" && isAllowedChange(s, Number(customPct));
   const valueAt = (e: Experiment, id: string, p: number) => {
     if (p === 1) return e.after[id];
     if (p === 0) return e.series?.[id]?.[0] ?? (id === e.target ? e.after[id] : e.before[id]);
@@ -77,31 +81,87 @@ export default function Simulator({
 
       <div className="step-label">① 조작할 생물을 고르세요</div>
       <div className="org-grid">
-        {s.organisms.map((o) => (
-          <button
-            key={o.id}
-            className={`org${target === o.id ? " selected" : ""}`}
-            onClick={() => setTarget(o.id)}
-            aria-pressed={target === o.id}
-          >
-            {o.emoji && <span className="org-icon">{o.emoji}</span>}
-            <span className="org-label">{o.label}</span>
-            <span className="org-n">{o.N.toLocaleString()}마리</span>
-          </button>
-        ))}
+        {s.organisms.map((o) => {
+          const now = shown ? valueAt(shown, o.id, livePeriod) : o.N;
+          const d = dir(o.N, now);
+          const isT = shown?.target === o.id;
+          return (
+            <button
+              key={o.id}
+              className={`org${target === o.id ? " selected" : ""}${shown ? ` live ${d}` : ""}`}
+              onClick={() => setTarget(o.id)}
+              aria-pressed={target === o.id}
+            >
+              {o.emoji && <span className="org-icon">{o.emoji}</span>}
+              <span className="org-label">{o.label}</span>
+              <span className="org-n">{now.toLocaleString()}마리</span>
+              {shown && (
+                <span className={`org-delta ${d}`}>
+                  {isT ? "조작" : d === "none" ? "– 변화 없음" : `${DIR_SYMBOL[d]} ${now - o.N > 0 ? "+" : ""}${(now - o.N).toLocaleString()}`}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
+      {shown && (
+        <p className="org-live-note muted small">
+          상자 속 개체 수 = 실험 {String(shown.expNo).padStart(2, "0")}({label(shown.target)} {changeLabel(shown.changePct)})의{" "}
+          <b>{periodText(livePeriod)}</b> 값 · 처음 개체 수 대비 변화
+        </p>
+      )}
 
       <div className="step-label">② 개체 수를 얼마나 바꿀까요?</div>
       <div className="chip-row">
         {s.allowedChanges.map((c) => (
-          <button key={c} className={`chip${pct === c ? " selected" : ""} ${c > 0 ? "plus" : "minus"}`} onClick={() => setPct(c)}>
+          <button
+            key={c}
+            className={`chip${pct === c && customPct === "" ? " selected" : ""} ${c > 0 ? "plus" : "minus"}`}
+            onClick={() => {
+              setPct(c);
+              setCustomPct("");
+            }}
+          >
             {changeLabel(c)}
           </button>
         ))}
+        <label className={`chip custom-pct${customPct !== "" ? (customValid ? " selected" : " invalid") : ""}`}>
+          직접
+          <input
+            type="number"
+            inputMode="numeric"
+            step={1}
+            min={CUSTOM_CHANGE.min}
+            max={CUSTOM_CHANGE.max}
+            placeholder="±%"
+            value={customPct}
+            onChange={(e) => {
+              const v = e.target.value;
+              setCustomPct(v);
+              const n = Number(v);
+              setPct(v.trim() !== "" && isAllowedChange(s, n) ? n : null);
+            }}
+            aria-label="조작 폭 직접 입력 (%)"
+          />
+          %
+        </label>
         <button className="btn primary" disabled={!target || pct === null || busy} onClick={run}>
           {busy ? "계산 중…" : target && pct !== null ? `${label(target)} ${changeLabel(pct)} 실험 실행` : "실험 실행"}
         </button>
       </div>
+      {customPct !== "" && !customValid ? (
+        <p className="error small">
+          {CUSTOM_CHANGE.min}% ~ -{CUSTOM_CHANGE.minAbs}% 또는 +{CUSTOM_CHANGE.minAbs}% ~ +{CUSTOM_CHANGE.max}% 사이의 정수로 입력해 주세요. (예: -30, 80)
+        </p>
+      ) : (
+        <p className="muted small hint-line">
+          직접 입력: {CUSTOM_CHANGE.min}% ~ -{CUSTOM_CHANGE.minAbs}%, +{CUSTOM_CHANGE.minAbs}% ~ +{CUSTOM_CHANGE.max}% (정수)
+          {target && pct !== null && (() => {
+            const N = s.organisms.find((o) => o.id === target)!.N;
+            return ` · ${label(target)} ${N.toLocaleString()}마리 → ${Math.round(N * (1 + pct / 100)).toLocaleString()}마리`;
+          })()}
+        </p>
+      )}
       {error && <p className="error">{error}</p>}
 
       {exps.length > 0 && (

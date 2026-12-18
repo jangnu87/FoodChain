@@ -95,3 +95,9 @@ test("공개 시나리오에는 실제 이름과 관계가 없다", () => {
     assert.ok(!json.includes("predator"));
   }
 });
+
+test("직접 입력한 조작 폭: 범위 안의 정수만 허용한다", () => {
+  const r = runDiscrimination(MAIN_SCENARIO, "D", 37);
+  assert.equal(r.manipulated.D, Math.round(60 * 1.37));
+  for (const bad of [0, 5, -9, 201, -91, 12.5]) assert.throws(() => runDiscrimination(MAIN_SCENARIO, "D", bad), String(bad));
+});

@@ -1,6 +1,7 @@
 // 교사용 대시보드 로직 (서버 전용).
 import { timingSafeEqual } from "node:crypto";
 import { SCENARIOS, revealData } from "./scenarios";
+import { allAllowedChanges } from "./changes";
 import { verifyScenario } from "./sim";
 import { ApiError, aiView, isRecoveryReport, longRunLabel, memoView, recoveryLogView } from "./service";
 import { direction } from "./sim";
@@ -100,7 +101,7 @@ export async function overview(classCodeRaw: unknown) {
     verification: Object.values(SCENARIOS).map((s) => ({
       scenarioId: s.id,
       title: s.title,
-      checked: s.organisms.length * s.allowedChanges.length,
+      checked: s.organisms.length * allAllowedChanges(s).length,
       issues: verifyScenario(s),
     })),
     answerKeys: Object.values(SCENARIOS).map((s) => ({
