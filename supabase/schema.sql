@@ -111,3 +111,9 @@ begin
     execute format('alter table %I enable row level security', t);
   end loop;
 end $$;
+
+-- 최근 생성된 Supabase 프로젝트는 service_role에 테이블 권한을 자동으로 주지 않습니다.
+-- (anon·authenticated에는 권한을 주지 않습니다.)
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
