@@ -199,7 +199,7 @@ export default function RevealPanel({
   const [cTarget, setCTarget] = useState(others[0]?.id ?? "");
   const [cPct, setCPct] = useState(s.allowedChanges[0] ?? -50);
   const nameOf = (id: string) => reveal.organisms.find((o) => o.id === id)?.name.split("(")[0] ?? id;
-  const focusName = focus ? nameOf(focus.id) : "D";
+  const focusName = nameOf(focus?.id ?? "D");
   const [prediction, setPrediction] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

@@ -124,7 +124,8 @@ export const MAIN_SCENARIO: Scenario = {
   conservation: true,
 };
 
-/** 3계층(생산자 3 - 1차 소비자 2 - 2차 소비자 1) 버전. 4계층 먹이 그물의 일부이며 D(금개구리)를 최상위에 둔다. */
+/** 3계층(생산자 3 - 1차 소비자 2 - 2차 소비자 1) 버전. 4계층 먹이 그물의 일부이며 D(금개구리)를 최상위에 둔다.
+ * 정체 공개 시 'D의 정체는 금개구리' 안내와 보전 탐구는 4계층에서만 다루므로 focus를 두지 않는다. */
 export const MAIN3_SCENARIO: Scenario = {
   id: "main3",
   title: "미지의 먹이 그물을 찾아라 (3계층)",
@@ -156,7 +157,6 @@ export const MAIN3_SCENARIO: Scenario = {
   allowedChanges: ALLOWED_CHANGES,
   coefficients: COEFFICIENTS,
   longRun: MAIN_SCENARIO.longRun,
-  focus: GOLDEN_FROG,
 };
 
 export const PRACTICE_SCENARIO: Scenario = {

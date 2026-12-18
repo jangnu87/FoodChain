@@ -443,7 +443,7 @@ export default function Home() {
       )}
 
       <section
-        className={`mission-banner${mainSolved || revealed ? " solved" : ""}`}
+        className={`mission-banner${mainSolved || revealed || st.reveal ? " solved" : ""}`}
       >
         <div className="mission-row">
         <b>
@@ -451,7 +451,9 @@ export default function Home() {
             ? conservation
               ? `🐸 D의 정체는 ${focusName}입니다! — 이제 ${focusName}를 지킬 방법을 찾아요`
               : `🐸 D의 정체는 ${focusName}입니다!`
-            : `🚨 ${st.scenario.missionTitle}`}
+            : st.reveal
+              ? "🎉 먹이 그물을 모두 밝혀냈어요!"
+              : `🚨 ${st.scenario.missionTitle}`}
         </b>
         {conservation && (
           <ol className="goal-steps">
@@ -471,7 +473,9 @@ export default function Home() {
           </ol>
         )}
         </div>
-        {revealed ? (
+        {st.reveal && !revealed ? (
+          <p>아래에서 실제 먹이 그물을 확인하고, 여러분이 그린 관계도와 비교해 보세요.</p>
+        ) : revealed ? (
           <p>
             {conservation
               ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하세요. 회복 전략을 장기 실행으로 시험한 뒤, 모둠 토의 과제에 근거를 들어 답해 보세요."
