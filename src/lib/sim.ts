@@ -21,6 +21,11 @@ export function interactionMatrix(s: Scenario): Matrix {
   return c;
 }
 
+/** 판별 실험에서 관찰할 수 있는 최대 시기 */
+export const MAX_PERIODS = 10;
+/** 자기 조절 계수: 원래 평형에서 벗어난 만큼 매 시기 일부가 되돌아온다(값이 클수록 빨리 안정). */
+const SELF_REGULATION = 0.7;
+
 export interface ExperimentResult {
   target: string;
   changePct: number;
@@ -28,15 +33,57 @@ export interface ExperimentResult {
   before: Record<string, number>;
   /** 조작 직후 개체 수 (조작한 생물만 바뀜) */
   manipulated: Record<string, number>;
-  /** 한 시기 뒤 개체 수 */
+  /** 한 시기 뒤 개체 수 — 직접 상호작용만 반영되므로 판별 규칙의 근거가 된다 */
   after: Record<string, number>;
+  /** 시기별 개체 수: series[id][0] = 조작 직후, series[id][1] = after, 그 뒤 시기에는 간접 효과가 섞인다 */
+  series: Record<string, number[]>;
 }
 
 /**
- * 판별 실험: 항상 동일한 초기 평형 상태에서 시작해 한 생물만 조작하고, 한 시기 동안의 직접 반응만 계산한다.
+ * 상대 변화 u_i = X_i / N_i − 1 을 한 시기 갱신한다. 조작한 생물은 조작한 값으로 유지한다.
+ * u_i(t+1) = u_i(t) + Σ_j c_ij u_j(t) − γ u_i(t)
+ * 처음에는 조작한 생물만 u ≠ 0 이므로 첫 시기 결과는 교수설계안 식 Y_i = N_i + Σ_j a_ij (X_j − N_j) 와 같다.
+ */
+function step(c: Matrix, ids: string[], u: Record<string, number>, target: string) {
+  const next: Record<string, number> = { ...u };
+  for (const i of ids) {
+    if (i === target) continue;
+    let drive = -SELF_REGULATION * u[i];
+    for (const j of ids) drive += c[i][j] * u[j];
+    next[i] = Math.max(-1, u[i] + drive);
+  }
+  return next;
+}
+
+function simulateSeries(s: Scenario, target: string, Xt: number, periods: number) {
+  const c = interactionMatrix(s);
+  const ids = s.organisms.map((o) => o.id);
+  const t = s.organisms.find((o) => o.id === target)!;
+  let u: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]));
+  u[target] = Xt / t.N - 1;
+  const series: Record<string, number[]> = Object.fromEntries(ids.map((id) => [id, [] as number[]]));
+  const record = () => {
+    for (const o of s.organisms) series[o.id].push(o.id === target ? Xt : Math.max(0, Math.round(o.N * (1 + u[o.id]))));
+  };
+  record();
+  for (let k = 0; k < periods; k++) {
+    u = step(c, ids, u, target);
+    record();
+  }
+  return series;
+}
+
+/**
+ * 판별 실험: 항상 동일한 초기 평형 상태에서 시작해 한 생물만 조작한다.
+ * 첫 시기 뒤(after)에는 직접 반응만 나타나고, 그 뒤 시기(series)에는 다른 생물을 거친 간접 효과가 함께 나타난다.
  * Y_i = N_i + Σ_j a_ij (X_j − N_j), a_ij = c_ij · N_i / N_j  (교수설계안 6쪽 식)
  */
-export function runDiscrimination(s: Scenario, target: string, changePct: number): ExperimentResult {
+export function runDiscrimination(
+  s: Scenario,
+  target: string,
+  changePct: number,
+  periods = MAX_PERIODS,
+): ExperimentResult {
   if (!s.organisms.some((o) => o.id === target)) throw new Error("알 수 없는 생물입니다.");
   if (!s.allowedChanges.includes(changePct)) throw new Error("허용되지 않은 조작 폭입니다.");
   const c = interactionMatrix(s);
@@ -57,7 +104,9 @@ export function runDiscrimination(s: Scenario, target: string, changePct: number
     const a = (c[o.id][target] * o.N) / t.N;
     after[o.id] = Math.max(0, Math.round(o.N + a * (Xt - t.N)));
   }
-  return { target, changePct, before, manipulated, after };
+  const series = simulateSeries(s, target, Xt, Math.max(1, Math.min(MAX_PERIODS, periods)));
+  for (const o of s.organisms) series[o.id][1] = after[o.id];
+  return { target, changePct, before, manipulated, after, series };
 }
 
 export interface LongRunResult {
@@ -67,39 +116,12 @@ export interface LongRunResult {
   series: Record<string, number[]>;
 }
 
-/**
- * 장기 실행: 간접 효과가 포함된다. 조작한 생물은 고정하고, 나머지는 자기 조절(γ)이 있는 선형화 모델로 여러 시기 갱신한다.
- * u_i(t+1) = u_i(t) + η (Σ_j c_ij u_j(t) − γ u_i(t)),  u_i = X_i / N_i − 1
- */
-export function runLongTerm(
-  s: Scenario,
-  target: string,
-  changePct: number,
-  periods = 30,
-  eta = 0.25,
-  gamma = 1.2,
-): LongRunResult {
-  const c = interactionMatrix(s);
-  const ids = s.organisms.map((o) => o.id);
-  const u: Record<string, number> = Object.fromEntries(ids.map((id) => [id, 0]));
-  u[target] = changePct / 100;
-  const series: Record<string, number[]> = Object.fromEntries(ids.map((id) => [id, [] as number[]]));
-  const record = () => {
-    for (const o of s.organisms) series[o.id].push(Math.max(0, Math.round(o.N * (1 + u[o.id]))));
-  };
-  record();
-  for (let t = 0; t < periods; t++) {
-    const next: Record<string, number> = { ...u };
-    for (const i of ids) {
-      if (i === target) continue;
-      let drive = -gamma * u[i];
-      for (const j of ids) drive += c[i][j] * u[j];
-      next[i] = Math.max(-1, u[i] + eta * drive);
-    }
-    Object.assign(u, next);
-    record();
-  }
-  return { target, changePct, periods, series };
+/** 장기 실행: 판별 실험과 같은 규칙으로, 조작한 생물을 고정한 채 더 오래(기본 30시기) 계산한다. */
+export function runLongTerm(s: Scenario, target: string, changePct: number, periods = 30): LongRunResult {
+  const t = s.organisms.find((o) => o.id === target);
+  if (!t) throw new Error("알 수 없는 생물입니다.");
+  const Xt = Math.max(0, Math.round(t.N * (1 + changePct / 100)));
+  return { target, changePct, periods, series: simulateSeries(s, target, Xt, periods) };
 }
 
 export type Direction = "up" | "down" | "none";

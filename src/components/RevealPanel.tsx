@@ -189,8 +189,8 @@ export default function RevealPanel({
         <div className="longrun">
           <h3>🔭 장기 실행: {withSubjectParticle(reveal.organisms.find((o) => o.id === focus?.id)?.name ?? "D")} 사라진다면?</h3>
           <p className="muted">
-            지금까지는 한 시기의 직접 효과만 봤어요. 장기 실행에서는 조작을 유지한 채 여러 시기를 계산하므로, 다른 생물을 거치는 <b>간접 효과</b>가
-            나타납니다. 실행 전에 먼저 예측을 적어 보세요.
+            관계를 찾을 때는 한 시기 뒤의 직접 효과를 근거로 삼았어요. 장기 실행에서는 조작을 유지한 채 30시기까지 계산하므로, 다른 생물을 거치는 <b>간접 효과</b>가
+            끝까지 어떻게 퍼지는지 볼 수 있습니다. 실행 전에 먼저 예측을 적어 보세요.
           </p>
           <div className="chip-row">
             {s.longRunOptions.map((o) => (

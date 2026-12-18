@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAIN3_SCENARIO, MAIN_SCENARIO, PRACTICE_SCENARIO, publicScenario } from "./scenarios";
-import { checkAnswer, runDiscrimination, runLongTerm, sanitizeRelations, verifyScenario } from "./sim";
+import { MAX_PERIODS, checkAnswer, runDiscrimination, runLongTerm, sanitizeRelations, verifyScenario } from "./sim";
 
 test("판별 규칙이 모든 허용 조작 범위에서 성립한다", () => {
   assert.deepEqual(verifyScenario(MAIN_SCENARIO), []);
@@ -15,6 +15,26 @@ test("D(금개구리)를 늘리면 먹이는 감소, 포식자는 증가, 무관
   assert.ok(r.after.A < N.A && r.after.I < N.I);
   assert.ok(r.after.F > N.F);
   assert.equal(r.after.G, N.G);
+});
+
+test("시기별 결과: 1시기는 직접 반응과 같고, 2시기부터 간접 효과가 나타나며 값이 유한하다", () => {
+  for (const s of [MAIN_SCENARIO, MAIN3_SCENARIO, PRACTICE_SCENARIO]) {
+    for (const o of s.organisms) {
+      for (const pct of s.allowedChanges) {
+        const r = runDiscrimination(s, o.id, pct);
+        for (const id of Object.keys(r.series)) {
+          assert.equal(r.series[id].length, MAX_PERIODS + 1);
+          assert.equal(r.series[id][0], r.manipulated[id]);
+          assert.equal(r.series[id][1], r.after[id]);
+          for (const v of r.series[id]) assert.ok(Number.isFinite(v) && v > 0, `${s.id} ${o.id}${pct} ${id}: ${v}`);
+        }
+      }
+    }
+  }
+  // 3계층: D(금개구리)를 줄이면 한 시기 뒤에는 먹이(A, C)만 변하고, 두 시기 뒤에는 생산자(E)도 간접적으로 감소한다.
+  const r = runDiscrimination(MAIN3_SCENARIO, "D", -50);
+  assert.equal(r.series.E[1], 2000);
+  assert.ok(r.series.E[2] < 2000);
 });
 
 test("정답 관계를 그대로 제출하면 정답", () => {

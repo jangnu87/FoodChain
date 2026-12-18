@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import PopulationChart from "./PopulationChart";
 import { api, changeLabel, dir, DIR_SYMBOL, DIR_TEXT, type Experiment, type ScenarioState } from "./client";
 
 export default function Simulator({
@@ -18,10 +19,14 @@ export default function Simulator({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [viewNo, setViewNo] = useState<number | null>(null);
-  const [tab, setTab] = useState<"result" | "matrix">("result");
+  const [tab, setTab] = useState<"result" | "graph" | "matrix">("result");
+  const [period, setPeriod] = useState(1);
 
   const exps = state.experiments;
   const shown = exps.find((e) => e.expNo === viewNo) ?? exps[exps.length - 1] ?? null;
+  const maxPeriod = Math.max(1, ...exps.map((e) => (e.series ? Object.values(e.series)[0].length - 1 : 1)));
+  const valueAt = (e: Experiment, id: string, p: number) => (p === 1 ? e.after[id] : (e.series?.[id]?.[p] ?? e.after[id]));
+  const periodText = (p: number) => (p === 1 ? "한 시기 뒤" : `${p}시기 뒤`);
   const label = (id: string) => s.organisms.find((o) => o.id === id)?.label ?? id;
   const display = (id: string) => {
     const o = s.organisms.find((x) => x.id === id);
@@ -36,7 +41,7 @@ export default function Simulator({
       const e = await api<Experiment>("/api/simulate", { groupId, scenarioId: s.id, target, changePct: pct });
       onExperiment(e);
       setViewNo(e.expNo);
-      setTab("result");
+      if (tab === "matrix") setTab("result");
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -53,7 +58,7 @@ export default function Simulator({
     <section className="card">
       <header className="card-head">
         <h2>🔬 개체 수 조절 실험</h2>
-        <span className="muted">한 번에 한 생물만 조작 · 매 실험은 같은 초기 상태에서 시작</span>
+        <span className="muted">한 번에 한 생물만 조작 · 매 실험은 같은 초기 상태에서 시작 · 최대 10시기까지 관찰</span>
       </header>
 
       <div className="step-label">① 조작할 생물을 고르세요</div>
@@ -91,16 +96,43 @@ export default function Simulator({
             <button className={tab === "result" ? "active" : ""} onClick={() => setTab("result")}>
               실험 결과
             </button>
+            <button className={tab === "graph" ? "active" : ""} onClick={() => setTab("graph")}>
+              그래프
+            </button>
             <button className={tab === "matrix" ? "active" : ""} onClick={() => setTab("matrix")}>
               결과 모아 보기
             </button>
           </div>
 
+          <div className="period-row">
+            <label htmlFor="period">관찰 시기</label>
+            <input
+              id="period"
+              type="range"
+              min={1}
+              max={maxPeriod}
+              value={Math.min(period, maxPeriod)}
+              onChange={(e) => setPeriod(Number(e.target.value))}
+            />
+            <b>{periodText(Math.min(period, maxPeriod))}</b>
+            {period !== 1 && (
+              <button className="link" onClick={() => setPeriod(1)}>
+                한 시기 뒤로
+              </button>
+            )}
+          </div>
+          {period > 1 && (
+            <p className="period-note">
+              ⚠️ 두 번째 시기부터는 다른 생물을 거친 <b>간접 영향</b>이 섞여 있어요. 두 생물이 직접 관계인지 판별할 때는 <b>한 시기 뒤</b> 결과를
+              근거로 삼으세요.
+            </p>
+          )}
+
           {tab === "result" && shown && (
             <div>
               <p className="result-title">
                 <b>실험 {String(shown.expNo).padStart(2, "0")}</b> · {display(shown.target)}의 개체 수를{" "}
-                <b className={shown.changePct > 0 ? "up" : "down"}>{changeLabel(shown.changePct)}</b> 바꾸고 한 시기 뒤 관찰
+                <b className={shown.changePct > 0 ? "up" : "down"}>{changeLabel(shown.changePct)}</b> 바꾸고 {periodText(period)} 관찰
               </p>
               <div className="table-wrap">
                 <table className="result-table">
@@ -108,7 +140,7 @@ export default function Simulator({
                     <tr>
                       <th>생물</th>
                       <th>처음</th>
-                      <th>한 시기 뒤</th>
+                      <th>{periodText(period)}</th>
                       <th>변화량</th>
                       <th>방향</th>
                     </tr>
@@ -116,7 +148,7 @@ export default function Simulator({
                   <tbody>
                     {s.organisms.map((o) => {
                       const b = shown.before[o.id];
-                      const a = shown.after[o.id];
+                      const a = valueAt(shown, o.id, period);
                       const d = dir(b, a);
                       const isT = o.id === shown.target;
                       return (
@@ -139,6 +171,25 @@ export default function Simulator({
             </div>
           )}
 
+          {tab === "graph" && shown && (
+            <div>
+              <p className="result-title">
+                <b>실험 {String(shown.expNo).padStart(2, "0")}</b> · {display(shown.target)}의 개체 수를{" "}
+                <b className={shown.changePct > 0 ? "up" : "down"}>{changeLabel(shown.changePct)}</b> 바꾼 뒤 시기별 변화
+              </p>
+              {shown.series ? (
+                <PopulationChart
+                  lines={s.organisms.map((o) => ({ id: o.id, label: display(o.id), base: o.N, values: shown.series![o.id] }))}
+                  targetId={shown.target}
+                  period={Math.min(period, maxPeriod)}
+                  onPeriod={setPeriod}
+                />
+              ) : (
+                <p className="muted">이 실험은 시기별 기록이 없어요. 실험을 다시 실행해 보세요.</p>
+              )}
+            </div>
+          )}
+
           {tab === "matrix" && (
             <div className="table-wrap">
               <table className="matrix">
@@ -158,7 +209,7 @@ export default function Simulator({
                       </th>
                       {s.organisms.map((o) => {
                         if (o.id === e.target) return <td key={o.id} className="self">■</td>;
-                        const d = dir(e.before[o.id], e.after[o.id]);
+                        const d = dir(e.before[o.id], valueAt(e, o.id, period));
                         return (
                           <td key={o.id} className={d}>
                             {DIR_SYMBOL[d]}
@@ -169,7 +220,9 @@ export default function Simulator({
                   ))}
                 </tbody>
               </table>
-              <p className="muted small">생물별·조작 방향별로 가장 최근 실험만 표시합니다. ▲ 증가 ▼ 감소 – 변화 없음</p>
+              <p className="muted small">
+                <b>{periodText(period)}</b> 기준 · 생물별·조작 방향별로 가장 최근 실험만 표시합니다. ▲ 증가 ▼ 감소 – 변화 없음
+              </p>
             </div>
           )}
 
@@ -178,7 +231,7 @@ export default function Simulator({
             <ol>
               {[...exps].reverse().map((e) => (
                 <li key={e.expNo}>
-                  <button className={`link${shown?.expNo === e.expNo && tab === "result" ? " active" : ""}`} onClick={() => { setViewNo(e.expNo); setTab("result"); }}>
+                  <button className={`link${shown?.expNo === e.expNo && tab !== "matrix" ? " active" : ""}`} onClick={() => { setViewNo(e.expNo); if (tab === "matrix") setTab("result"); }}>
                     EXP-{String(e.expNo).padStart(2, "0")} · {label(e.target)} {changeLabel(e.changePct)}
                   </button>
                 </li>

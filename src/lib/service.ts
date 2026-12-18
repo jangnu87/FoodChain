@@ -70,16 +70,24 @@ export async function simulate(group: GroupRow, s: Scenario, target: unknown, ch
     before: r.before,
     after: r.after,
   });
-  return experimentView(row);
+  return experimentView(row, s);
 }
 
-export function experimentView(e: ExperimentRow) {
+/** 시기별 개체 수는 저장하지 않고 (조작 생물, 조작 폭)으로 매번 다시 계산한다. 계산은 결정적이다. */
+export function experimentView(e: ExperimentRow, s: Scenario) {
+  let series: Record<string, number[]> | undefined;
+  try {
+    series = runDiscrimination(s, e.target, e.change_pct).series;
+  } catch {
+    series = undefined;
+  }
   return {
     expNo: e.exp_no,
     target: e.target,
     changePct: e.change_pct,
     before: e.before,
     after: e.after,
+    series,
     createdAt: e.created_at,
   };
 }
@@ -119,7 +127,7 @@ const LEVEL_GUIDE: Record<number, string> = {
 function systemPrompt(s: Scenario, level: number) {
   return [
     "너는 고등학교 수학·과학 융합 수업 '미지의 먹이 그물을 찾아라'의 소크라테스식 AI 튜터다.",
-    "학생은 단순화된 교육용 모델에서 한 번에 한 생물의 개체 수만 바꾸고, 한 시기 동안의 직접적인 반응만 관찰해 먹이 관계를 추론한다.",
+    "학생은 단순화된 교육용 모델에서 한 번에 한 생물의 개체 수만 바꾸고 여러 시기의 변화를 관찰한다. 첫 시기 뒤의 변화에는 직접적인 반응만 나타나므로 이를 근거로 먹이 관계를 추론하고, 두 번째 시기부터는 다른 생물을 거친 간접 영향이 섞인다.",
     "관계는 포식·피식, 경쟁, 직접 상호작용 없음 세 가지뿐이며 중첩되지 않는다.",
     "규칙:",
     "- 절대 정답 관계, 생물의 실제 이름, 생물의 정체를 말하지 않는다.",
@@ -348,7 +356,7 @@ export async function groupState(group: GroupRow) {
     const lastSub = subs[subs.length - 1];
     scenarios[id] = {
       scenario: publicScenario(s),
-      experiments: exps.map(experimentView),
+      experiments: exps.map((e) => experimentView(e, s)),
       memo: memos.length ? memoView(memos[memos.length - 1]) : null,
       memoVersions: memos.map(memoView),
       ai: ais.map(aiView),

@@ -108,7 +108,6 @@ export const MAIN_SCENARIO: Scenario = {
     { type: "eats", predator: "I", prey: "E" }, // 방아깨비 → 강아지풀
     { type: "eats", predator: "I", prey: "J" }, // 방아깨비 → 민들레
     { type: "eats", predator: "G", prey: "B" }, // 지렁이 → 참나무 낙엽
-    { type: "competes", a: "A", b: "I" }, // 메뚜기 ↔ 방아깨비 (강아지풀을 두고 경쟁)
   ],
   allowedChanges: ALLOWED_CHANGES,
   coefficients: COEFFICIENTS,
@@ -150,7 +149,6 @@ export const MAIN3_SCENARIO: Scenario = {
     { type: "eats", predator: "A", prey: "F" }, // 메뚜기 → 강아지풀
     { type: "eats", predator: "C", prey: "F" }, // 방아깨비 → 강아지풀
     { type: "eats", predator: "C", prey: "B" }, // 방아깨비 → 민들레
-    { type: "competes", a: "A", b: "C" }, // 메뚜기 ↔ 방아깨비 (강아지풀을 두고 경쟁)
   ],
   allowedChanges: ALLOWED_CHANGES,
   coefficients: COEFFICIENTS,
