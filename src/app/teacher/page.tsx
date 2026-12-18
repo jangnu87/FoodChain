@@ -40,7 +40,7 @@ export default function TeacherPage() {
   const [classCode, setClassCode] = useState("");
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
-  const [sid, setSid] = useState("main");
+  const [sid, setSid] = useState("main3");
   const [open, setOpen] = useState<string | null>(null);
   const [auto, setAuto] = useState(true);
 
@@ -121,12 +121,15 @@ export default function TeacherPage() {
           <span className="pill">{data.classCode === "default" ? "기본 학급" : data.classCode}</span>
         </div>
         <nav className="tabs">
-          <button className={sid === "practice" ? "active" : ""} onClick={() => setSid("practice")}>
-            1차시 연습
-          </button>
-          <button className={sid === "main" ? "active" : ""} onClick={() => setSid("main")}>
-            2차시 본 탐구
-          </button>
+          {[
+            ["practice", "1차시 연습"],
+            ["main3", "2차시 3계층"],
+            ["main", "2차시 4계층"],
+          ].map(([id, label]) => (
+            <button key={id} className={sid === id ? "active" : ""} onClick={() => setSid(id)}>
+              {label}
+            </button>
+          ))}
         </nav>
         <div className="topbar-right">
           <label className="small">

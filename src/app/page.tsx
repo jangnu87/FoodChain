@@ -90,29 +90,49 @@ function JoinScreen({ onJoined }: { onJoined: (g: GroupState) => void }) {
   );
 }
 
-function Briefing({ state, groupNo, onStart }: { state: ScenarioState; groupNo: number; onStart: () => void }) {
+function Briefing({ state, groupNo, onStart }: { state: ScenarioState; groupNo: number; onStart: (sid: string) => void }) {
   const s = state.scenario;
   return (
     <main className="briefing">
       <div className="briefing-card">
-        <span className="pill">
-          {groupNo}조 · {s.session}
-        </span>
+        <span className="pill">{groupNo}조 · 2차시 · 본 탐구</span>
         <h1 className="mission-title">🚨 {s.missionTitle}</h1>
-        {s.mission.map((m) => (
+        {s.mission.slice(0, -1).map((m) => (
           <p key={m} className="mission-text">
             {m}
           </p>
         ))}
+        <p className="mission-text">
+          여러분은 이제 생태 조사 연구원입니다. 정체를 알 수 없는 생물들의 개체 수를 한 번에 하나씩 조절해 보고, 다른 생물의 반응을 근거로 먹이
+          관계를 나타내 봅시다!
+        </p>
         <h2>📐 이 시뮬레이터의 약속 (모델의 가정)</h2>
         <Assumptions />
-        <button className="btn primary big" onClick={onStart}>
-          생태 조사 연구원으로 탐구 시작! →
-        </button>
+        <h2>🧭 탐구할 생태계 고르기</h2>
+        <div className="level-choice">
+          {LEVELS.map((l) => (
+            <button key={l.id} className={`level-card${l.id === "main3" ? " recommended" : ""}`} onClick={() => onStart(l.id)}>
+              <b>{l.title}</b>
+              <span>{l.desc}</span>
+            </button>
+          ))}
+        </div>
+        <p className="muted small">탐구 중에도 위쪽 탭에서 다른 생태계로 바꿀 수 있어요.</p>
       </div>
     </main>
   );
 }
+
+const LEVELS = [
+  { id: "main3", title: "🌱 3계층 · 기본", desc: "생물 A~F (6종) · 생산자 3 - 1차 소비자 2 - 2차 소비자 1" },
+  { id: "main", title: "🌳 4계층 · 도전", desc: "생물 A~J (10종) · 최종 소비자까지 이어지는 복잡한 먹이 그물" },
+];
+
+const TABS = [
+  { id: "practice", label: "1차시 연습" },
+  { id: "main3", label: "2차시 3계층" },
+  { id: "main", label: "2차시 4계층" },
+];
 
 interface ReportSummary {
   experimentCount: number;
@@ -182,7 +202,7 @@ function applyMemo(s: ScenarioState, m: Memo): ScenarioState {
 export default function Home() {
   const [phase, setPhase] = useState<"loading" | "join" | "brief" | "work">("loading");
   const [gs, setGs] = useState<GroupState | null>(null);
-  const [sid, setSid] = useState<"main" | "practice">("main");
+  const [sid, setSid] = useState("main3");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [linked, setLinked] = useState<Record<string, number[]>>({});
   const [rels, setRels] = useState<Record<string, Relation[]>>({});
@@ -209,6 +229,10 @@ export default function Home() {
     setLinked(l);
     setRels(r);
     const anyActivity = Object.values(g.scenarios).some((st) => st.experiments.length > 0);
+    if (resumed) {
+      const active = ["main", "main3", "practice"].find((id) => (g.scenarios[id]?.experiments.length ?? 0) > 0);
+      if (active) setSid(active);
+    }
     setPhase(resumed && anyActivity ? "work" : "brief");
   }, []);
 
@@ -229,7 +253,17 @@ export default function Home() {
 
   if (phase === "loading") return <main className="center muted">불러오는 중…</main>;
   if (phase === "join" || !gs) return <JoinScreen onJoined={(g) => adopt(g, false)} />;
-  if (phase === "brief") return <Briefing state={gs.scenarios.main} groupNo={gs.group.groupNo} onStart={() => setPhase("work")} />;
+  if (phase === "brief")
+    return (
+      <Briefing
+        state={gs.scenarios.main3}
+        groupNo={gs.group.groupNo}
+        onStart={(id) => {
+          setSid(id);
+          setPhase("work");
+        }}
+      />
+    );
 
   const st = gs.scenarios[sid];
   const groupId = gs.group.id;
@@ -246,7 +280,7 @@ export default function Home() {
     patch(sid, (s) => applyMemo(s, m));
   };
 
-  const mainSolved = sid === "main" && st.solved;
+  const mainSolved = Boolean(st.scenario.focusId) && st.solved;
 
   return (
     <div className="app">
@@ -259,12 +293,11 @@ export default function Home() {
           </span>
         </div>
         <nav className="tabs">
-          <button className={sid === "practice" ? "active" : ""} onClick={() => setSid("practice")}>
-            1차시 연습 {gs.scenarios.practice.solved && "✅"}
-          </button>
-          <button className={sid === "main" ? "active" : ""} onClick={() => setSid("main")}>
-            2차시 본 탐구 {gs.scenarios.main.solved && "✅"}
-          </button>
+          {TABS.map((t) => (
+            <button key={t.id} className={sid === t.id ? "active" : ""} onClick={() => setSid(t.id)}>
+              {t.label} {gs.scenarios[t.id]?.solved && "✅"}
+            </button>
+          ))}
         </nav>
         <div className="topbar-right">
           <button className="link small" onClick={() => setShowRules(!showRules)}>

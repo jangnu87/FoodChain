@@ -7,7 +7,7 @@ export type Relation =
 
 export interface Organism {
   id: string;
-  /** 학생 화면에 처음부터 보이는 이름 (본 탐구: A~J, 연습: 실제 이름) */
+  /** 학생 화면에 처음부터 보이는 이름 (본 탐구: 알파벳, 연습: 실제 이름) */
   label: string;
   /** 실제 생물 이름 (정답 공개 후에만 노출) */
   name: string;
@@ -50,10 +50,33 @@ export interface Scenario {
 const COEFFICIENTS = { predatorOnPrey: -0.4, preyOnPredator: 0.3, competition: -0.3 };
 const ALLOWED_CHANGES = [-50, -25, 25, 50, 100];
 
+const GOLDEN_FROG: FocusInfo = {
+  id: "D",
+  title: "D의 정체는 금개구리입니다",
+  status: "멸종위기 야생생물 Ⅱ급 (환경부 지정) · 한국 고유종",
+  description:
+    "금개구리는 논, 둠벙, 습지 주변에 사는 한국 고유의 개구리입니다. 메뚜기·방아깨비 같은 곤충을 먹으며, 실제 논 생태계에서는 왜가리 같은 새의 먹이가 되기도 하여 먹이 그물의 중요한 고리를 잇습니다.",
+  threats: [
+    "논·습지의 매립과 개발로 인한 서식지 감소",
+    "농약 사용과 수질 오염",
+    "농수로의 콘크리트화로 이동 통로 단절",
+    "황소개구리 등 외래종에 의한 포식·경쟁",
+  ],
+  actions: [
+    "습지·둠벙 등 서식지 보전과 복원",
+    "친환경 농법으로 농약 사용 줄이기",
+    "생태 통로가 있는 농수로 설계",
+    "외래종 관리와 시민 모니터링 참여",
+  ],
+  sdg: "SDG 15 육상 생태계 보전 — 육상 생태계를 보호·복원하고 생물다양성 손실을 막는다.",
+  sourceNote:
+    "보호 등급과 위협 요인은 수업 전 국립생물자원관·환경부 멸종위기종 자료 등 공식 자료로 확인하고 출처를 기록하세요.",
+};
+
 export const MAIN_SCENARIO: Scenario = {
   id: "main",
-  title: "미지의 먹이 그물을 찾아라",
-  session: "2차시 · 본 탐구",
+  title: "미지의 먹이 그물을 찾아라 (4계층)",
+  session: "2차시 · 본 탐구 4계층",
   namesPublic: false,
   missionTitle: "생물 D가 사라지고 있다!",
   mission: [
@@ -96,28 +119,43 @@ export const MAIN_SCENARIO: Scenario = {
       { key: "remove", label: "D 제거 (개체 수 0)", changePct: -100 },
     ],
   },
-  focus: {
-    id: "D",
-    title: "D의 정체는 금개구리입니다",
-    status: "멸종위기 야생생물 Ⅱ급 (환경부 지정) · 한국 고유종",
-    description:
-      "금개구리는 논, 둠벙, 습지 주변에 사는 한국 고유의 개구리입니다. 메뚜기·방아깨비 같은 곤충을 먹고, 왜가리 같은 새의 먹이가 되어 먹이 그물의 중간 고리를 잇습니다.",
-    threats: [
-      "논·습지의 매립과 개발로 인한 서식지 감소",
-      "농약 사용과 수질 오염",
-      "농수로의 콘크리트화로 이동 통로 단절",
-      "황소개구리 등 외래종에 의한 포식·경쟁",
-    ],
-    actions: [
-      "습지·둠벙 등 서식지 보전과 복원",
-      "친환경 농법으로 농약 사용 줄이기",
-      "생태 통로가 있는 농수로 설계",
-      "외래종 관리와 시민 모니터링 참여",
-    ],
-    sdg: "SDG 15 육상 생태계 보전 — 육상 생태계를 보호·복원하고 생물다양성 손실을 막는다.",
-    sourceNote:
-      "보호 등급과 위협 요인은 수업 전 국립생물자원관·환경부 멸종위기종 자료 등 공식 자료로 확인하고 출처를 기록하세요.",
-  },
+  focus: GOLDEN_FROG,
+};
+
+/** 3계층(생산자 3 - 1차 소비자 2 - 2차 소비자 1) 버전. 4계층 먹이 그물의 일부이며 D(금개구리)를 최상위에 둔다. */
+export const MAIN3_SCENARIO: Scenario = {
+  id: "main3",
+  title: "미지의 먹이 그물을 찾아라 (3계층)",
+  session: "2차시 · 본 탐구 3계층",
+  namesPublic: false,
+  missionTitle: "생물 D가 사라지고 있다!",
+  mission: [
+    "한 농촌 논 생태계에서 생물 D의 개체 수가 해마다 줄어들고 있다는 보고가 들어왔습니다. D는 멸종위기에 처한 생물입니다.",
+    "D가 사라지면 이 생태계에는 어떤 일이 일어날까요? 그 영향을 예측하려면 먼저 보이지 않는 먹이 관계를 밝혀야 합니다.",
+    "여러분은 이제 생태 조사 연구원입니다. 정체를 알 수 없는 생물 A~F의 개체 수를 한 번에 하나씩 조절해 보고, 다른 생물의 반응을 근거로 먹이 관계를 나타내 봅시다!",
+  ],
+  // 라벨은 영양 단계 순서가 드러나지 않도록 섞어서 배정했다. D는 4계층과 같은 금개구리.
+  organisms: [
+    { id: "A", label: "A", name: "메뚜기", emoji: "🦗", level: 2, role: "1차 소비자", N: 400 },
+    { id: "B", label: "B", name: "민들레", emoji: "🌼", level: 1, role: "생산자", N: 1000 },
+    { id: "C", label: "C", name: "방아깨비", emoji: "🦗", level: 2, role: "1차 소비자", N: 300 },
+    { id: "D", label: "D", name: "금개구리", emoji: "🐸", level: 3, role: "2차 소비자(최종 소비자)", N: 60, note: "멸종위기 야생생물 Ⅱ급 · 한국 고유종" },
+    { id: "E", label: "E", name: "벼", emoji: "🌱", level: 1, role: "생산자", N: 2000 },
+    { id: "F", label: "F", name: "강아지풀", emoji: "🌾", level: 1, role: "생산자", N: 1500 },
+  ],
+  relations: [
+    { type: "eats", predator: "D", prey: "A" }, // 금개구리 → 메뚜기
+    { type: "eats", predator: "D", prey: "C" }, // 금개구리 → 방아깨비
+    { type: "eats", predator: "A", prey: "E" }, // 메뚜기 → 벼
+    { type: "eats", predator: "A", prey: "F" }, // 메뚜기 → 강아지풀
+    { type: "eats", predator: "C", prey: "F" }, // 방아깨비 → 강아지풀
+    { type: "eats", predator: "C", prey: "B" }, // 방아깨비 → 민들레
+    { type: "competes", a: "A", b: "C" }, // 메뚜기 ↔ 방아깨비 (강아지풀을 두고 경쟁)
+  ],
+  allowedChanges: ALLOWED_CHANGES,
+  coefficients: COEFFICIENTS,
+  longRun: MAIN_SCENARIO.longRun,
+  focus: GOLDEN_FROG,
 };
 
 export const PRACTICE_SCENARIO: Scenario = {
@@ -147,9 +185,11 @@ export const PRACTICE_SCENARIO: Scenario = {
   coefficients: COEFFICIENTS,
 };
 
+/** 화면 탭 순서: 1차시 연습 → 2차시 3계층(기본) → 2차시 4계층(도전) */
 export const SCENARIOS: Record<string, Scenario> = {
-  [MAIN_SCENARIO.id]: MAIN_SCENARIO,
   [PRACTICE_SCENARIO.id]: PRACTICE_SCENARIO,
+  [MAIN3_SCENARIO.id]: MAIN3_SCENARIO,
+  [MAIN_SCENARIO.id]: MAIN_SCENARIO,
 };
 
 export function getScenario(id: string | null | undefined): Scenario | null {

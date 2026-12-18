@@ -1,5 +1,5 @@
 // 서버 전용 비즈니스 로직. API 라우트는 이 모듈을 얇게 감싼다.
-import { getScenario, publicScenario, revealData, type Scenario } from "./scenarios";
+import { SCENARIOS, getScenario, publicScenario, revealData, type Scenario } from "./scenarios";
 import {
   checkAnswer,
   direction,
@@ -127,7 +127,7 @@ function systemPrompt(s: Scenario, level: number) {
     "- 학생의 메모가 실험 기록과 어긋나면 mismatch를 true로 한다.",
     `- 진단 유형(type)은 다음 중 하나: ${DIAGNOSIS_TYPES.join(", ")}.`,
     `- 이번 응답의 힌트 단계: ${LEVEL_GUIDE[level]}.`,
-    `- 생물은 ${s.namesPublic ? "이름" : "알파벳 라벨(A~J)"}로만 부른다.`,
+    `- 생물은 ${s.namesPublic ? "이름" : `알파벳 라벨(${s.organisms.map((o) => o.label).join(", ")})`}로만 부른다.`,
     '출력은 JSON 하나: {"type": "...", "mismatch": true|false, "question": "..."}',
   ].join("\n");
 }
@@ -333,7 +333,7 @@ export async function submitReport(group: GroupRow, s: Scenario, reflection: unk
 // ------------------------------------------------------------------ 모둠 상태 복원
 export async function groupState(group: GroupRow) {
   const scenarios: Record<string, unknown> = {};
-  for (const id of ["practice", "main"]) {
+  for (const id of Object.keys(SCENARIOS)) {
     const s = getScenario(id)!;
     const f = { group_id: group.id, scenario_id: id };
     const [exps, memos, ais, subs, runs, reports] = await Promise.all([
