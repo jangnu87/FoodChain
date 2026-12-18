@@ -54,7 +54,7 @@ export default function Simulator({
     }
   }
 
-  const focusId = s.focusId;
+  const focusId = s.conservation ? s.focusId : null;
   const base = Object.fromEntries(s.organisms.map((o) => [o.id, o.N]));
   const seriesOf = (e: Experiment) =>
     e.series ??

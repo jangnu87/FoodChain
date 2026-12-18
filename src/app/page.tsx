@@ -159,23 +159,25 @@ function Briefing({
         <p className="mission-text">
           여러분은 이제 생태 조사 연구원입니다. 정체를 알 수 없는 생물들의 개체
           수를 한 번에 하나씩 조절해 보고, 다른 생물의 반응을 근거로 먹이 관계를
-          나타내 봅시다! 먹이 그물 완성은 끝이 아니라, D를 지키기 위한
-          출발점입니다. 아래 세 단계로 탐구합니다.
+          나타내 봅시다!
         </p>
         <ol className="goal-steps brief">
           <li>
             <b>① 먹이 관계 밝히기</b>
-            <span>한 번에 한 생물만 조작하고 반응을 근거로 관계도 완성</span>
+            <span>
+              한 번에 한 생물만 조작하고 반응을 근거로 관계도 완성 (3계층 ·
+              4계층 공통)
+            </span>
           </li>
           <li>
-            <b>② D 회복 방법 실험</b>
+            <b>② D 회복 방법 실험 · 4계층</b>
             <span>
               어떤 조작이 D를 늘리는지, 생태계 전체는 어떻게 변하는지 가설 →
               실험 → 결과를 연구 노트에 기록
             </span>
           </li>
           <li>
-            <b>③ 정체 공개 · 모둠 토의</b>
+            <b>③ 정체 공개 · 모둠 토의 · 4계층</b>
             <span>실제 생물을 확인하고 D 보전 방안을 근거와 함께 제시</span>
           </li>
         </ol>
@@ -211,7 +213,7 @@ const LEVELS = [
   {
     id: "main",
     title: "🌳 4계층 · 도전",
-    desc: "생물 A~J (10종) · 최종 소비자까지 이어지는 복잡한 먹이 그물",
+    desc: "생물 A~J (10종) · 최종 소비자까지 이어지는 복잡한 먹이 그물 + 🐸 D 회복 방안 탐구·모둠 토의",
   },
 ];
 
@@ -220,82 +222,6 @@ const TABS = [
   { id: "main3", label: "2차시 3계층" },
   { id: "main", label: "2차시 4계층" },
 ];
-
-interface ReportSummary {
-  experimentCount: number;
-  memoVersions: number;
-  aiCount: number;
-  submissionCount: number;
-  solved: boolean;
-}
-
-function ReportPanel({
-  groupId,
-  state,
-  onSubmitted,
-}: {
-  groupId: string;
-  state: ScenarioState;
-  onSubmitted: () => void;
-}) {
-  const [reflection, setReflection] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<ReportSummary | null>(null);
-  const [error, setError] = useState("");
-
-  async function submit() {
-    setBusy(true);
-    setError("");
-    try {
-      const studentName = localStorage.getItem(LS_NAME) ?? "";
-      const r = await api<{ summary: ReportSummary }>("/api/report", {
-        groupId,
-        scenarioId: state.scenario.id,
-        reflection,
-        studentName,
-      });
-      setDone(r.summary);
-      onSubmitted();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="card">
-      <header className="card-head">
-        <h2>📤 선생님께 리포트 제출</h2>
-        <span className="muted small">제출 {state.reportCount}회</span>
-      </header>
-      <p className="muted small">
-        실험 기록, 메모 변화, AI와의 대화, 관계도 제출 결과가 자동으로 정리되어
-        함께 제출됩니다. 탐구를 돌아보며 한두 문장을 덧붙여 주세요.
-      </p>
-      <textarea
-        className="memo"
-        rows={3}
-        value={reflection}
-        onChange={(e) => setReflection(e.target.value)}
-        placeholder="예) 한 방향 실험만으로는 포식 관계와 경쟁 관계를 구분할 수 없다는 것을 알게 되었다. …"
-      />
-      <div className="submit-row">
-        <button className="btn primary" disabled={busy} onClick={submit}>
-          {busy ? "제출 중…" : "리포트 제출"}
-        </button>
-        {error && <span className="error">{error}</span>}
-      </div>
-      {done && (
-        <div className="check ok">
-          제출 완료! 실험 {done.experimentCount}회 · 메모 {done.memoVersions}개
-          버전 · AI 대화 {done.aiCount}회 · 관계도 제출 {done.submissionCount}회
-          · {done.solved ? "먹이 관계 해결 ✅" : "진행 중"}
-        </div>
-      )}
-    </section>
-  );
-}
 
 function applyMemo(s: ScenarioState, m: Memo): ScenarioState {
   const exists = s.memoVersions.some((v) => v.version === m.version);
@@ -456,10 +382,12 @@ export default function Home() {
   };
 
   const focusId = st.scenario.focusId;
+  const conservation = st.scenario.conservation && Boolean(focusId);
   const mainSolved = Boolean(focusId) && st.solved;
   const revealed = Boolean(focusId) && Boolean(st.reveal);
   const raisedD =
     !!focusId &&
+    conservation &&
     st.experiments.some((e) => {
       if (e.target === focusId) return false;
       const ser = e.series?.[focusId];
@@ -523,15 +451,19 @@ export default function Home() {
       >
         <b>
           {revealed
-            ? "🐸 D의 정체가 공개되었습니다 — 이제 D를 지킬 방법을 찾아요!"
+            ? conservation
+              ? "🐸 D의 정체가 공개되었습니다 — 이제 D를 지킬 방법을 찾아요!"
+              : "🐸 D의 정체가 공개되었습니다"
             : `🚨 ${st.scenario.missionTitle}`}
         </b>
         <p>
           {revealed
-            ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하세요. 회복 전략을 장기 실행으로 시험한 뒤, 모둠 토의 과제에 근거를 들어 답해 보세요."
+            ? conservation
+              ? "아래에서 실제 먹이 그물과 D의 이야기를 확인하세요. 회복 전략을 장기 실행으로 시험한 뒤, 모둠 토의 과제에 근거를 들어 답해 보세요."
+              : "아래에서 실제 먹이 그물과 D의 이야기를 확인하고, 여러분이 그린 관계도와 비교해 보세요."
             : st.scenario.mission[st.scenario.mission.length - 1]}
         </p>
-        {focusId && (
+        {conservation && (
           <ol className="goal-steps">
             <li className={st.solved ? "done" : revealed ? "" : "active"}>
               ① 먹이 관계 밝히기 {st.solved && "✅"}
@@ -564,7 +496,6 @@ export default function Home() {
                 patch(sid, (s) => ({
                   ...s,
                   discussions: [...s.discussions, text],
-                  reportCount: s.reportCount + 1,
                 }))
               }
             />
@@ -620,14 +551,6 @@ export default function Home() {
               }))
             }
             ensureMemoSaved={saveMemo}
-          />
-          <ReportPanel
-            key={`report-${sid}`}
-            groupId={groupId}
-            state={st}
-            onSubmitted={() =>
-              patch(sid, (s) => ({ ...s, reportCount: s.reportCount + 1 }))
-            }
           />
         </aside>
       </div>

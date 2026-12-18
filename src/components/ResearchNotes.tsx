@@ -54,7 +54,7 @@ export function MemoPad({
   }
 
   const last = state.experiments[state.experiments.length - 1];
-  const focusId = s.focusId;
+  const focusId = s.conservation ? s.focusId : null;
   const F = focusId ? label(focusId) : "";
 
   function resultLine(e: Experiment) {

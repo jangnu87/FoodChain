@@ -45,6 +45,8 @@ export interface Scenario {
   coefficients: { predatorOnPrey: number; preyOnPredator: number; competition: number };
   longRun?: { targetId: string; options: { key: string; label: string; changePct: number }[] };
   focus?: FocusInfo;
+  /** 멸종위기종(focus) 회복 방안 탐구·모둠 토의 활동 포함 여부 (4계층만) */
+  conservation?: boolean;
 }
 
 const COEFFICIENTS = { predatorOnPrey: -0.4, preyOnPredator: 0.3, competition: -0.3 };
@@ -119,6 +121,7 @@ export const MAIN_SCENARIO: Scenario = {
     ],
   },
   focus: GOLDEN_FROG,
+  conservation: true,
 };
 
 /** 3계층(생산자 3 - 1차 소비자 2 - 2차 소비자 1) 버전. 4계층 먹이 그물의 일부이며 D(금개구리)를 최상위에 둔다. */
@@ -130,8 +133,8 @@ export const MAIN3_SCENARIO: Scenario = {
   missionTitle: "생물 D가 사라지고 있다!",
   mission: [
     "한 농촌 논 생태계에서 생물 D의 개체 수가 해마다 줄어들고 있다는 보고가 들어왔습니다. D는 멸종위기에 처한 생물입니다.",
-    "우리 연구팀의 최종 목표는 생태계의 평형을 해치지 않으면서 D의 개체 수를 회복시킬 방법을 찾는 것입니다. 그러려면 먼저 D를 둘러싼 보이지 않는 먹이 관계를 밝혀야 합니다.",
-    "생물 A~F의 개체 수를 한 번에 하나씩 조절하며 먹이 관계를 밝히고, 어떤 조작이 D를 늘리는지, 그때 생태계 전체는 어떻게 변하는지 연구 노트에 가설과 결과로 기록해 봅시다!",
+    "D가 사라지면 이 생태계에는 어떤 일이 일어날까요? 그 영향을 예측하려면 먼저 보이지 않는 먹이 관계를 밝혀야 합니다.",
+    "여러분은 이제 생태 조사 연구원입니다. 정체를 알 수 없는 생물 A~F의 개체 수를 한 번에 하나씩 조절해 보고, 다른 생물의 반응을 근거로 먹이 관계를 나타내 봅시다!",
   ],
   // 라벨은 영양 단계 순서가 드러나지 않도록 섞어서 배정했다. D는 4계층과 같은 금개구리.
   organisms: [
@@ -214,6 +217,8 @@ export interface PublicScenario {
   allowedChanges: number[];
   longRunOptions: { key: string; label: string }[];
   focusId: string | null;
+  /** 멸종위기종 회복 방안 탐구·모둠 토의 활동 포함 여부 */
+  conservation: boolean;
   /** 관계도 판의 칸(영양 단계) 수 */
   layerCount: number;
   /** 경쟁 관계를 그릴 수 있는지 (연습 시나리오만) */
@@ -237,6 +242,7 @@ export function publicScenario(s: Scenario): PublicScenario {
     allowedChanges: s.allowedChanges,
     longRunOptions: s.longRun?.options.map(({ key, label }) => ({ key, label })) ?? [],
     focusId: s.focus?.id ?? null,
+    conservation: Boolean(s.conservation && s.focus),
     layerCount: Math.max(...s.organisms.map((o) => o.level)),
     allowCompetition: s.relations.some((r) => r.type === "competes"),
   };

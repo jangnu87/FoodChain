@@ -23,8 +23,10 @@ interface ScenarioStats {
   lastSubmission: { correct: number; wrong: number; missing: number } | null;
   solved: boolean;
   longRuns: { option: string; prediction: string; createdAt?: string }[];
+  helpCount: number;
+  mismatchCount: number;
+  discussion: { text: string; studentName?: string; updatedAt?: string } | null;
   reports: {
-    summary: Record<string, unknown>;
     reflection: string;
     studentName?: string;
     createdAt?: string;
@@ -275,7 +277,7 @@ export default function TeacherPage() {
         <header className="card-head">
           <h2>모둠별 진행 상황</h2>
           <span className="muted small">
-            행을 누르면 메모·AI 대화·리포트를 볼 수 있어요
+            행을 누르면 메모·AI 대화·토의 결과(자동 수집)를 볼 수 있어요
           </span>
         </header>
         {data.groups.length === 0 ? (
@@ -388,44 +390,45 @@ export default function TeacherPage() {
                                 ))}
                               </div>
                               <div>
-                                <h4>리포트 ({s.reports.length})</h4>
-                                {s.reports.length === 0 && (
-                                  <p className="muted small">(없음)</p>
-                                )}
-                                {[...s.reports].reverse().map((r, i) => (
-                                  <div key={i} className="ai-log">
+                                <h4>📊 자동 수집 기록</h4>
+                                <p className="small">
+                                  실험 {s.experimentCount}회 · 메모 {s.memoVersions}버전 · AI{" "}
+                                  {s.aiCount}회(도움 요청 {s.helpCount}) · 메모-실험 불일치{" "}
+                                  {s.mismatchCount}회 · 제출 {s.submissionCount}회
+                                  {s.solved ? " · 해결 ✅" : ""}
+                                </p>
+                                {s.discussion && (
+                                  <div className="ai-log">
                                     <div className="muted small">
-                                      {r.studentName ? (
-                                        <b>{r.studentName} · </b>
+                                      {s.discussion.studentName ? (
+                                        <b>{s.discussion.studentName} · </b>
                                       ) : null}
-                                      {r.createdAt
-                                        ? new Date(r.createdAt).toLocaleString(
-                                            "ko-KR",
-                                          )
-                                        : ""}
+                                      {s.discussion.updatedAt
+                                        ? new Date(
+                                            s.discussion.updatedAt,
+                                          ).toLocaleString("ko-KR")
+                                        : ""}{" "}
+                                      자동 저장
                                     </div>
-                                    {typeof r.summary?.discussion ===
-                                      "string" && (
-                                      <div className="discussion-log">
-                                        <b>🗣️ 모둠 토의 (D 회복 방안)</b>
-                                        <p>{r.summary.discussion}</p>
-                                      </div>
-                                    )}
-                                    {(r.reflection ||
-                                      typeof r.summary?.discussion !==
-                                        "string") && (
-                                      <div>{r.reflection || "(소감 없음)"}</div>
-                                    )}
-                                    <details>
-                                      <summary className="small">
-                                        자동 요약
-                                      </summary>
-                                      <pre className="small">
-                                        {JSON.stringify(r.summary, null, 2)}
-                                      </pre>
-                                    </details>
+                                    <div className="discussion-log">
+                                      <b>🗣️ 모둠 토의 (D 회복 방안)</b>
+                                      <p>{s.discussion.text}</p>
+                                    </div>
                                   </div>
-                                ))}
+                                )}
+                                {s.reports.length > 0 && (
+                                  <details>
+                                    <summary className="small">
+                                      이전 버전에서 제출된 소감 ({s.reports.length})
+                                    </summary>
+                                    {[...s.reports].reverse().map((r, i) => (
+                                      <div key={i} className="ai-log small">
+                                        {r.studentName ? <b>{r.studentName} · </b> : null}
+                                        {r.reflection}
+                                      </div>
+                                    ))}
+                                  </details>
+                                )}
                                 {s.longRuns.length > 0 && (
                                   <>
                                     <h4>장기 실행 예측</h4>

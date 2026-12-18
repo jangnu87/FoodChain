@@ -59,7 +59,20 @@ export async function overview(classCodeRaw: unknown) {
           : null,
         solved: Boolean(g.solved[sid]),
         longRuns: by(runs).map((r) => ({ option: longRunLabel(SCENARIOS[sid], r.option_key), prediction: r.prediction, createdAt: r.created_at })),
-        reports: by(reports).map((r) => ({ summary: r.summary, reflection: r.reflection, studentName: r.student_name ?? "", createdAt: r.created_at })),
+        helpCount: a.filter((x) => x.kind === "help").length,
+        mismatchCount: a.filter((x) => x.mismatch).length,
+        discussion: (() => {
+          if (!SCENARIOS[sid].conservation) return null;
+          const d = by(reports)
+            .filter((r) => typeof (r.summary as { discussion?: unknown } | null)?.discussion === "string")
+            .pop();
+          return d
+            ? { text: (d.summary as { discussion: string }).discussion, studentName: d.student_name ?? "", updatedAt: d.created_at }
+            : null;
+        })(),
+        reports: by(reports)
+          .filter((r) => r.reflection)
+          .map((r) => ({ reflection: r.reflection, studentName: r.student_name ?? "", createdAt: r.created_at })),
         stuck,
       };
     }

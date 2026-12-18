@@ -60,7 +60,6 @@ export interface ScenarioState {
   longRuns: LongRunResult[];
   /** 제출한 모둠 토의(멸종위기종 회복 방안) 기록 */
   discussions: string[];
-  reportCount: number;
 }
 
 export interface GroupState {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import FoodWebGraph from "./FoodWebGraph";
 import { api, changeLabel, withSubjectParticle, type LongRunResult, type RevealData, type ScenarioState } from "./client";
 import { BIG_CHANGE_PCT, fmtPct, impactAt } from "@/lib/recovery";
@@ -91,25 +91,44 @@ function Discussion({
   focusName: string;
   onSubmitted: (text: string) => void;
 }) {
-  const [text, setText] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
+  const [text, setText] = useState(state.discussions[state.discussions.length - 1] ?? "");
+  const [status, setStatus] = useState<"idle" | "pending" | "saving" | "saved" | "error">(
+    state.discussions.length ? "saved" : "idle",
+  );
+  const [errMsg, setErrMsg] = useState("");
+  const savedRef = useRef(text.trim());
+  const latest = useRef(text);
+  const onSubmittedRef = useRef(onSubmitted);
+  useEffect(() => {
+    latest.current = text;
+    onSubmittedRef.current = onSubmitted;
+  });
 
-  async function submit() {
-    setBusy(true);
-    setMsg("");
+  const save = useCallback(async () => {
+    const t = latest.current.trim();
+    if (t.length < 10 || t === savedRef.current) {
+      setStatus((st) => (st === "pending" ? (savedRef.current ? "saved" : "idle") : st));
+      return;
+    }
+    setStatus("saving");
     try {
       const studentName = localStorage.getItem("fw:name") ?? "";
-      await api("/api/report", { groupId, scenarioId: state.scenario.id, discussion: text, reflection: "", studentName });
-      onSubmitted(text.trim());
-      setText("");
-      setMsg("선생님께 제출했어요!");
+      await api("/api/report", { groupId, scenarioId: state.scenario.id, discussion: t, reflection: "", studentName });
+      savedRef.current = t;
+      onSubmittedRef.current(t);
+      setStatus(latest.current.trim() === t ? "saved" : "pending");
     } catch (e) {
-      setMsg((e as Error).message);
-    } finally {
-      setBusy(false);
+      setErrMsg((e as Error).message);
+      setStatus("error");
     }
-  }
+  }, [groupId, state.scenario.id]);
+
+  useEffect(() => {
+    if (text.trim() === savedRef.current) return;
+    setStatus("pending");
+    const t = setTimeout(save, 2500);
+    return () => clearTimeout(t);
+  }, [text, save]);
 
   return (
     <div className="discussion">
@@ -134,24 +153,22 @@ function Discussion({
         rows={6}
         value={text}
         onChange={(e) => setText(e.target.value)}
+        onBlur={save}
         placeholder={`우리 모둠의 ${focusName} 회복 방안: …\n근거(실험·장기 실행 결과): …\n생태계 평형을 위해 함께 고려할 점: …`}
       />
-      <div className="submit-row">
-        <button className="btn primary" disabled={busy || text.trim().length < 10} onClick={submit}>
-          {busy ? "제출 중…" : "토의 결과 선생님께 제출"}
-        </button>
-        {msg && <span className="muted small">{msg}</span>}
-      </div>
-      {state.discussions.length > 0 && (
-        <details>
-          <summary className="small">우리 모둠이 제출한 토의 결과 ({state.discussions.length})</summary>
-          {[...state.discussions].reverse().map((d, i) => (
-            <div key={i} className="discussion-log">
-              <p>{d}</p>
-            </div>
-          ))}
-        </details>
-      )}
+      <p className="muted small autosave">
+        {status === "saving"
+          ? "💾 저장 중…"
+          : status === "pending"
+            ? text.trim().length < 10
+              ? "✏️ 10자 이상 적으면 자동으로 저장돼요"
+              : "✏️ 입력 중… 잠시 후 자동 저장돼요"
+            : status === "saved"
+              ? "✅ 자동 저장됨 · 선생님이 바로 확인할 수 있어요"
+              : status === "error"
+                ? `⚠ 저장 실패: ${errMsg}`
+                : "적는 내용은 자동으로 저장되어 선생님께 전달돼요."}
+      </p>
     </div>
   );
 }
@@ -170,7 +187,8 @@ export default function RevealPanel({
   const reveal = state.reveal!;
   const focus = reveal.focus;
   const s = state.scenario;
-  const [opt, setOpt] = useState(focus ? "custom" : (s.longRunOptions[s.longRunOptions.length - 1]?.key ?? ""));
+  const conservation = Boolean(s.conservation && focus);
+  const [opt, setOpt] = useState(conservation ? "custom" : (s.longRunOptions[s.longRunOptions.length - 1]?.key ?? ""));
   const others = reveal.organisms.filter((o) => o.id !== focus?.id);
   const [cTarget, setCTarget] = useState(others[0]?.id ?? "");
   const [cPct, setCPct] = useState(s.allowedChanges[0] ?? -50);
@@ -212,7 +230,7 @@ export default function RevealPanel({
           ? `여러분이 실험으로 찾아낸 관계는 실제 ${s.namesPublic ? "연습 생태계" : "한국 농촌 습지(논) 생태계"}의 먹이 그물과 같습니다.`
           : `아래가 실제 ${s.namesPublic ? "연습 생태계" : "한국 농촌 습지(논) 생태계"}의 먹이 그물입니다. 여러분이 그린 관계도와 비교해 보세요.`}
         {!s.namesPublic && " 알파벳 뒤에 숨어 있던 생물의 이름을 확인해 보세요."}
-        {focus && " 먹이 그물을 밝힌 것은 끝이 아니라 시작이에요. 이제 이 관계를 근거로 멸종위기종을 지킬 방법을 찾아봅시다."}
+        {conservation && " 먹이 그물을 밝힌 것은 끝이 아니라 시작이에요. 이제 이 관계를 근거로 멸종위기종을 지킬 방법을 찾아봅시다."}
       </p>
       <FoodWebGraph
         nodes={reveal.organisms.map((o) => ({ id: o.id, label: o.label, name: o.name, emoji: o.emoji, level: o.level, highlight: o.id === focus?.id }))}
@@ -285,13 +303,22 @@ export default function RevealPanel({
 
       {s.longRunOptions.length > 0 && (
         <div className="longrun">
-          <h3>🔭 장기 실행: {focusName} 회복 전략 시험 · {withSubjectParticle(focusName)} 사라진다면?</h3>
+          <h3>
+            🔭 장기 실행: {conservation && `${focusName} 회복 전략 시험 · `}
+            {withSubjectParticle(focusName)} 사라진다면?
+          </h3>
           <p className="muted">
             관계를 찾을 때는 한 시기 뒤의 직접 효과를 근거로 삼았어요. 장기 실행에서는 조작을 유지한 채 30시기까지 계산하므로, 다른 생물을 거치는 <b>간접 효과</b>가
-            끝까지 어떻게 퍼지는지 볼 수 있습니다. 모둠이 생각한 <b>{focusName} 회복 전략</b>을 시험해 보고, 실행 전에 먼저 예측을 적어 보세요.
+            끝까지 어떻게 퍼지는지 볼 수 있습니다.{" "}
+            {conservation && (
+              <>
+                모둠이 생각한 <b>{focusName} 회복 전략</b>을 시험해 보고,{" "}
+              </>
+            )}
+            실행 전에 먼저 예측을 적어 보세요.
           </p>
           <div className="chip-row">
-            {focus && (
+            {conservation && (
               <button className={`chip${opt === "custom" ? " selected" : ""}`} onClick={() => setOpt("custom")}>
                 🌱 회복 전략 직접 설계
               </button>
@@ -352,7 +379,7 @@ export default function RevealPanel({
                 <b>[{optionLabel(run.option)}] 우리의 예측:</b> {run.prediction}
               </p>
               <LineChart run={run} reveal={reveal} focusId={focus?.id ?? ""} />
-              {focus && (() => {
+              {conservation && focus && (() => {
                 const im = impactAt(
                   run.result.series,
                   Object.fromEntries(reveal.organisms.map((o) => [o.id, o.N])),
@@ -386,7 +413,7 @@ export default function RevealPanel({
         </div>
       )}
 
-      {focus && <Discussion groupId={groupId} state={state} focusName={focusName} onSubmitted={onDiscussion} />}
+      {conservation && <Discussion groupId={groupId} state={state} focusName={focusName} onSubmitted={onDiscussion} />}
     </section>
   );
 }

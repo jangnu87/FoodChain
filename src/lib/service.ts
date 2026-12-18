@@ -129,7 +129,7 @@ function systemPrompt(s: Scenario, level: number) {
     "너는 고등학교 수학·과학 융합 수업 '미지의 먹이 그물을 찾아라'의 소크라테스식 AI 튜터다.",
     "학생은 단순화된 교육용 모델에서 한 번에 한 생물의 개체 수만 바꾸고 여러 시기의 변화를 관찰한다. 첫 시기 뒤의 변화에는 직접적인 반응만 나타나므로 이를 근거로 먹이 관계를 추론하고, 두 번째 시기부터는 다른 생물을 거친 간접 영향이 섞인다.",
     "관계는 포식·피식, 경쟁, 직접 상호작용 없음 세 가지뿐이며 중첩되지 않는다.",
-    s.focus
+    s.conservation && s.focus
       ? `탐구의 최종 목표는 먹이 그물 완성이 아니라, 줄어들고 있는 멸종위기종 ${s.focus.id}의 개체 수를 생태계 평형을 해치지 않으면서 회복시킬 방법을 찾는 것이다. 학생이 '어떤 생물을 조작하면 ${s.focus.id}가 늘어나는지, 그때 다른 생물은 어떻게 되는지' 가설을 세우고 실험 결과로 확인하도록 질문한다.`
       : "",
     "규칙:",
@@ -187,7 +187,7 @@ export async function aiTutor(
 
   const prevLevel = group.hint_level[s.id] ?? 1;
   const prevFocus = group.last_focus[s.id];
-  const probe = ruleBasedTutor({ kind: k, memo: memoText, message: msg, experiments: exps, labels: L, level: 1, focusId: s.focus?.id });
+  const probe = ruleBasedTutor({ kind: k, memo: memoText, message: msg, experiments: exps, labels: L, level: 1, focusId: s.conservation ? s.focus?.id : undefined });
   let level = 1;
   if (wantMore === true) level = prevLevel + 1;
   else if (prevFocus && prevFocus === probe.focus) level = prevLevel + 1;
@@ -200,7 +200,7 @@ export async function aiTutor(
     experiments: exps,
     labels: L,
     level: level as 1 | 2 | 3,
-    focusId: s.focus?.id,
+    focusId: s.conservation ? s.focus?.id : undefined,
   });
   let out: { type: DiagnosisType; mismatch: boolean; question: string } = rule;
   let source: "llm" | "rule" = "rule";
@@ -287,7 +287,7 @@ export function longRunLabel(s: Scenario, key: string): string {
 }
 
 function resolveLongRun(s: Scenario, optionKey: unknown, target: unknown, changePct: unknown) {
-  if (optionKey === "custom") {
+  if (optionKey === "custom" && s.conservation) {
     if (typeof target !== "string" || !s.organisms.some((o) => o.id === target))
       throw new ApiError(400, "조작할 생물을 골라 주세요.");
     if (typeof changePct !== "number" || !s.allowedChanges.includes(changePct))
@@ -374,6 +374,7 @@ export async function submitReport(
 ) {
   const text = typeof reflection === "string" ? reflection.trim().slice(0, 3000) : "";
   const disc = typeof discussion === "string" ? discussion.trim().slice(0, 3000) : "";
+  if (disc && !s.conservation) throw new ApiError(400, "이 생태계에는 모둠 토의 과제가 없습니다.");
   const name = normalizeStudentName(studentName);
   const summary = { ...(await buildSummary(group, s)), ...(disc ? { discussion: disc } : {}) };
   const row = await store().insert("reports", {
@@ -439,7 +440,6 @@ export async function groupState(group: GroupRow) {
       discussions: reports
         .map((r) => (r.summary as { discussion?: string } | null)?.discussion)
         .filter((d): d is string => Boolean(d)),
-      reportCount: reports.length,
     };
   }
   return {
