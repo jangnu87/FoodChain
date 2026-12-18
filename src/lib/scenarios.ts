@@ -214,6 +214,10 @@ export interface PublicScenario {
   allowedChanges: number[];
   longRunOptions: { key: string; label: string }[];
   focusId: string | null;
+  /** 관계도 판의 칸(영양 단계) 수 */
+  layerCount: number;
+  /** 경쟁 관계를 그릴 수 있는지 (연습 시나리오만) */
+  allowCompetition: boolean;
 }
 
 /** 학생에게 보내도 안전한 정보만 추린다. 관계·계수·실제 이름(비공개 시나리오)은 제외. */
@@ -233,6 +237,8 @@ export function publicScenario(s: Scenario): PublicScenario {
     allowedChanges: s.allowedChanges,
     longRunOptions: s.longRun?.options.map(({ key, label }) => ({ key, label })) ?? [],
     focusId: s.focus?.id ?? null,
+    layerCount: Math.max(...s.organisms.map((o) => o.level)),
+    allowCompetition: s.relations.some((r) => r.type === "competes"),
   };
 }
 

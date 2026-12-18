@@ -197,7 +197,7 @@ export default function FoodWebGraph({
       </svg>
       <figcaption>
         <span className="legend-eats">→ 화살표: 먹이 → 포식자 (에너지가 이동하는 방향)</span>
-        <span className="legend-competes">- - 점선: 경쟁 관계</span>
+        {relations.some((r) => r.type === "competes") && <span className="legend-competes">- - 점선: 경쟁 관계</span>}
       </figcaption>
     </figure>
   );

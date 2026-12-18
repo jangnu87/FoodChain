@@ -254,3 +254,19 @@ textarea.memo { width: 100%; resize: vertical; min-height: 70px; line-height: 1.
 .chart .bar-value { font-size: 12px; font-weight: 700; fill: #1a202c; }
 .chart .bar-label { font-size: 13px; fill: var(--muted); }
 .legend-chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 8px; vertical-align: -1px; }
+
+/* 드래그 관계도 판 */
+.board { margin: 8px 0; }
+.board-tray { display: flex; flex-wrap: wrap; gap: 8px; min-height: 44px; padding: 8px; border: 1px dashed var(--line); border-radius: 12px; margin-bottom: 8px; align-items: center; }
+.tray-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 44px; justify-content: center; padding: 8px 12px; border-radius: 999px; border: 2.5px solid var(--brand); background: #fff; color: var(--brand); font-weight: 800; font-size: 1rem; cursor: grab; touch-action: none; user-select: none; }
+.tray-chip.is-dragging { opacity: 0.3; }
+.board-svg { width: 100%; height: auto; display: block; background: #fafcfb; border-radius: 12px; border: 1px solid var(--line); touch-action: none; user-select: none; }
+.board-node { cursor: grab; transition: transform 0.35s ease; }
+.board-node.is-dragging { opacity: 0.3; }
+.mode-eats .board-node, .mode-competes .board-node, .mode-eats .tray-chip, .mode-competes .tray-chip { cursor: pointer; }
+.mode-eats .board-node:hover circle, .mode-competes .board-node:hover circle { fill: var(--brand-soft); }
+.board-node.is-picked circle { fill: #fff7d6; stroke: #d69e2e; stroke-width: 4; }
+.board-band { fill: var(--brand-soft); opacity: 0.5; }
+.board-hint { font-size: 15px; fill: var(--muted); }
+.drag-ghost { position: fixed; transform: translate(-50%, -50%); pointer-events: none; z-index: 50; padding: 8px 14px; border-radius: 999px; background: #fff; border: 2.5px solid var(--brand); color: var(--brand); font-weight: 800; box-shadow: 0 6px 16px rgba(0,0,0,0.15); }
+.legend { margin: 2px 0 6px; }

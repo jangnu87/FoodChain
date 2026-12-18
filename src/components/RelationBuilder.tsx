@@ -1,11 +1,31 @@
 "use client";
 
 import { useState } from "react";
-import FoodWebGraph from "./FoodWebGraph";
+import FoodWebBoard, { type BoardLayout, type DrawMode } from "./FoodWebBoard";
 import { api, type Relation, type RevealData, type ScenarioState, type Submission } from "./client";
 
 function key(r: Relation) {
   return r.type === "eats" ? `e:${r.predator}>${r.prey}` : `c:${[r.a, r.b].sort().join("~")}`;
+}
+
+const endA = (r: Relation) => (r.type === "eats" ? r.predator : r.a);
+const endB = (r: Relation) => (r.type === "eats" ? r.prey : r.b);
+
+const layoutKey = (g: string, s: string) => `fw:layout:${g}:${s}`;
+
+function loadLayout(groupId: string, scenarioId: string, count: number, ids: string[]): BoardLayout {
+  const empty: BoardLayout = Array.from({ length: count }, () => []);
+  if (typeof window === "undefined") return empty;
+  try {
+    const saved = JSON.parse(localStorage.getItem(layoutKey(groupId, scenarioId)) ?? "null");
+    if (!Array.isArray(saved) || saved.length !== count) return empty;
+    const seen = new Set<string>();
+    return saved.map((row: unknown) =>
+      (Array.isArray(row) ? row : []).filter((id): id is string => typeof id === "string" && ids.includes(id) && !seen.has(id) && !!seen.add(id)),
+    );
+  } catch {
+    return empty;
+  }
 }
 
 export default function RelationBuilder({
@@ -22,27 +42,46 @@ export default function RelationBuilder({
   onChecked: (r: Submission & { reveal: RevealData | null }) => void;
 }) {
   const s = state.scenario;
-  const [x, setX] = useState("");
-  const [kind, setKind] = useState<"eats" | "competes">("eats");
-  const [y, setY] = useState("");
+  const layerCount = s.layerCount ?? 3;
+  const [layers, setLayersState] = useState<BoardLayout>(() =>
+    loadLayout(groupId, s.id, layerCount, s.organisms.map((o) => o.id)),
+  );
+  const [mode, setMode] = useState<DrawMode>("off");
+  const [picked, setPicked] = useState<string | null>(null);
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Submission | null>(state.lastSubmission);
   const label = (id: string) => s.organisms.find((o) => o.id === id)?.label ?? id;
+  const placed = new Set(layers.flat());
 
-  function add() {
+  function setLayers(l: BoardLayout) {
+    setLayersState(l);
+    localStorage.setItem(layoutKey(groupId, s.id), JSON.stringify(l));
+  }
+
+  function toggleMode(m: DrawMode) {
     setMsg("");
-    if (!x || !y) return setMsg("두 생물을 모두 고르세요.");
-    if (x === y) return setMsg("서로 다른 두 생물을 고르세요.");
+    setPicked(null);
+    setMode(mode === m ? "off" : m);
+  }
+
+  function add(x: string, y: string, kind: "eats" | "competes") {
     const r: Relation = kind === "eats" ? { type: "eats", predator: x, prey: y } : { type: "competes", a: x, b: y };
     const pair = [x, y].sort().join("~");
     if (relations.some((o) => (o.type === "eats" ? [o.predator, o.prey] : [o.a, o.b]).sort().join("~") === pair)) {
-      return setMsg("이미 같은 두 생물 사이의 관계가 있어요. 관계는 중첩되지 않으므로 기존 관계를 지운 뒤 추가하세요.");
+      return setMsg("이미 같은 두 생물 사이의 관계가 있어요. 관계는 중첩되지 않으므로 기존 관계를 지운 뒤 다시 그리세요.");
     }
-    if (relations.some((o) => key(o) === key(r))) return setMsg("이미 추가한 관계입니다.");
     setRelations([...relations, r]);
-    setX("");
-    setY("");
+  }
+
+  function pick(id: string) {
+    if (mode === "off") return;
+    setMsg("");
+    if (!placed.has(id)) return setMsg("먼저 생물을 관계도 판 안으로 끌어다 놓은 뒤 화살표를 그리세요.");
+    if (!picked) return setPicked(id);
+    if (picked === id) return setPicked(null);
+    add(picked, id, mode);
+    setPicked(null);
   }
 
   async function submit() {
@@ -63,35 +102,46 @@ export default function RelationBuilder({
     <section className="card">
       <header className="card-head">
         <h2>🕸️ 먹이 관계도 만들기</h2>
-        <span className="muted">실험 결과를 근거로 관계를 하나씩 추가하세요</span>
+        <span className="muted">생물을 영양 단계별로 배치하고 화살표로 관계를 그리세요</span>
       </header>
 
       <div className="builder">
-        <select value={x} onChange={(e) => setX(e.target.value)} aria-label="첫 번째 생물">
-          <option value="">생물 선택</option>
-          {s.organisms.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <select value={kind} onChange={(e) => setKind(e.target.value as "eats" | "competes")} aria-label="관계">
-          <option value="eats">이(가) 먹는다 →</option>
-          <option value="competes">와(과) 경쟁한다 ↔</option>
-        </select>
-        <select value={y} onChange={(e) => setY(e.target.value)} aria-label="두 번째 생물">
-          <option value="">생물 선택</option>
-          {s.organisms.map((o) => (
-            <option key={o.id} value={o.id}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-        <button className="btn" onClick={add}>
-          관계 추가
+        <button className={`btn${mode === "eats" ? " primary" : ""}`} onClick={() => toggleMode("eats")} disabled={state.solved}>
+          {mode === "eats" ? "✔ 그리기 끝내기" : "✏️ 관계도 그리기"}
         </button>
+        {s.allowCompetition && (
+          <button className={`btn${mode === "competes" ? " primary" : ""}`} onClick={() => toggleMode("competes")} disabled={state.solved}>
+            {mode === "competes" ? "✔ 그리기 끝내기" : "↔ 경쟁 관계 그리기"}
+          </button>
+        )}
+        <span className="muted small">
+          {mode === "off"
+            ? "생물을 끌어서 판 안에 놓으세요. 같은 높이에 놓은 생물은 같은 영양 단계로 정렬됩니다."
+            : mode === "eats"
+              ? picked
+                ? `${label(picked)}이(가) 먹는 생물(먹이)을 클릭하세요. (같은 생물을 다시 누르면 취소)`
+                : "먹는 생물(포식자)을 먼저 클릭하고, 그다음 먹히는 생물(먹이)을 클릭하세요."
+              : picked
+                ? `${label(picked)}와(과) 경쟁하는 생물을 클릭하세요.`
+                : "경쟁 관계인 두 생물을 차례로 클릭하세요."}
+        </span>
       </div>
       {msg && <p className="error">{msg}</p>}
+
+      <FoodWebBoard
+        nodes={s.organisms.map((o) => ({ id: o.id, label: o.label, emoji: s.namesPublic ? o.emoji : undefined }))}
+        layers={layers}
+        setLayers={setLayers}
+        relations={relations}
+        mode={mode}
+        picked={picked}
+        onPick={pick}
+        disabled={state.solved}
+      />
+      <p className="legend muted small">
+        <span className="legend-eats">→ 화살표: 먹이 → 포식자 (에너지가 이동하는 방향)</span>
+        {s.allowCompetition && <span className="legend-competes"> · - - 점선: 경쟁 관계</span>}
+      </p>
 
       {relations.length > 0 ? (
         <ul className="rel-list">
@@ -106,6 +156,7 @@ export default function RelationBuilder({
                   <b>{label(r.a)}</b>와(과) <b>{label(r.b)}</b>은(는) 경쟁한다
                 </>
               )}
+              {(!placed.has(endA(r)) || !placed.has(endB(r))) && <span className="muted small">(판 밖)</span>}
               <button className="x" aria-label="삭제" onClick={() => setRelations(relations.filter((o) => key(o) !== key(r)))}>
                 ✕
               </button>
@@ -113,15 +164,8 @@ export default function RelationBuilder({
           ))}
         </ul>
       ) : (
-        <p className="muted">아직 추가한 관계가 없어요. 관계를 추가하면 아래 관계도에 그려집니다.</p>
+        <p className="muted small">아직 그린 관계가 없어요.</p>
       )}
-
-      <FoodWebGraph
-        nodes={s.organisms.map((o) => ({ id: o.id, label: o.label, name: o.name, emoji: o.emoji }))}
-        relations={relations}
-        showNames={s.namesPublic}
-        title="우리 모둠이 추론한 먹이 관계도"
-      />
 
       <div className="submit-row">
         <button className="btn primary" disabled={busy || relations.length === 0 || state.solved} onClick={submit}>
