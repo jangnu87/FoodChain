@@ -46,6 +46,25 @@ export interface LongRunResult {
   result: { target: string; changePct: number; periods: number; series: Record<string, number[]> };
 }
 
+/** D 회복 탐구 기록: 가설 → 검증 실험 → 결과(자동) → 결론 */
+export interface RecoveryLog {
+  hypothesis: string;
+  expNo: number;
+  target: string;
+  changePct: number;
+  periods: number;
+  focusBefore: number;
+  focusAfter: number;
+  focusPct: number;
+  avgShiftPct: number;
+  bigDrops: string[];
+  bigRises: string[];
+  verdict: "support" | "reject" | "more";
+  verdictText: string;
+  studentName?: string;
+  createdAt?: string;
+}
+
 export interface ScenarioState {
   scenario: PublicScenario;
   experiments: Experiment[];
@@ -60,6 +79,8 @@ export interface ScenarioState {
   longRuns: LongRunResult[];
   /** 제출한 모둠 토의(멸종위기종 회복 방안) 기록 */
   discussions: string[];
+  /** D 회복 탐구 기록 (4계층) */
+  recoveryLogs: RecoveryLog[];
 }
 
 export interface GroupState {

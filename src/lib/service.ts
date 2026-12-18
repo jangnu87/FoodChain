@@ -8,7 +8,8 @@ import {
   sanitizeRelations,
   type Direction,
 } from "./sim";
-import { normalizeStudentName, store, type AiRow, type ExperimentRow, type GroupRow, type MemoRow } from "./store";
+import { normalizeStudentName, store, type AiRow, type ExperimentRow, type GroupRow, type MemoRow, type ReportRow } from "./store";
+import { impactAt } from "./recovery";
 import { DIAGNOSIS_TYPES, isSafeQuestion, ruleBasedTutor, type DiagnosisType, type TutorExperiment } from "./tutor";
 import { callLLMJson, llmConfigured } from "./llm";
 
@@ -326,6 +327,85 @@ export async function longRun(
   return { option: { key: opt.key, label: longRunLabel(s, opt.key) }, prediction: pred, result };
 }
 
+// ------------------------------------------------------------------ D 회복 탐구 기록
+// reports 테이블에 summary.kind = "recovery"로 저장한다(스키마 변경 없음).
+export const RECOVERY_VERDICTS = {
+  support: "가설이 맞았다",
+  reject: "가설이 틀렸다",
+  more: "더 실험이 필요하다",
+} as const;
+export type RecoveryVerdict = keyof typeof RECOVERY_VERDICTS;
+
+export interface RecoveryLogSummary {
+  kind: "recovery";
+  hypothesis: string;
+  expNo: number;
+  target: string;
+  changePct: number;
+  periods: number;
+  focusBefore: number;
+  focusAfter: number;
+  focusPct: number;
+  avgShiftPct: number;
+  bigDrops: string[];
+  bigRises: string[];
+  verdict: RecoveryVerdict;
+}
+
+export function isRecoveryReport(r: ReportRow): boolean {
+  return (r.summary as { kind?: unknown } | null)?.kind === "recovery";
+}
+
+export function recoveryLogView(r: ReportRow) {
+  const sum = r.summary as RecoveryLogSummary;
+  return { ...sum, verdictText: RECOVERY_VERDICTS[sum.verdict], studentName: r.student_name ?? "", createdAt: r.created_at };
+}
+
+export async function saveRecoveryLog(
+  group: GroupRow,
+  s: Scenario,
+  hypothesis: unknown,
+  expNo: unknown,
+  verdict: unknown,
+  studentName?: unknown,
+) {
+  const focusId = s.focus?.id;
+  if (!s.conservation || !focusId) throw new ApiError(400, "이 생태계에는 D 회복 탐구가 없습니다.");
+  const hyp = typeof hypothesis === "string" ? hypothesis.trim().slice(0, 1000) : "";
+  if (hyp.length < 5) throw new ApiError(400, "가설을 먼저 적어 주세요.");
+  if (typeof verdict !== "string" || !(verdict in RECOVERY_VERDICTS)) throw new ApiError(400, "결론을 골라 주세요.");
+  const exps = await store().list("experiments", { group_id: group.id, scenario_id: s.id });
+  const e = exps.find((x) => x.exp_no === expNo);
+  if (!e) throw new ApiError(400, "가설을 검증한 실험을 골라 주세요.");
+  const { series } = runDiscrimination(s, e.target, e.change_pct);
+  const periods = (series[focusId]?.length ?? 1) - 1;
+  const im = impactAt(series, e.before, e.target, focusId, periods);
+  const summary: RecoveryLogSummary = {
+    kind: "recovery",
+    hypothesis: hyp,
+    expNo: e.exp_no,
+    target: e.target,
+    changePct: e.change_pct,
+    periods,
+    focusBefore: e.before[focusId],
+    focusAfter: series[focusId]?.[periods] ?? e.after[focusId],
+    focusPct: im.focusPct,
+    avgShiftPct: im.avgShiftPct,
+    bigDrops: im.bigDrops,
+    bigRises: im.bigRises,
+    verdict: verdict as RecoveryVerdict,
+  };
+  const row = await store().insert("reports", {
+    class_code: group.class_code,
+    group_id: group.id,
+    scenario_id: s.id,
+    summary,
+    reflection: "",
+    student_name: normalizeStudentName(studentName),
+  });
+  return recoveryLogView(row);
+}
+
 // ------------------------------------------------------------------ 리포트
 export async function buildSummary(group: GroupRow, s: Scenario) {
   const f = { group_id: group.id, scenario_id: s.id };
@@ -440,6 +520,7 @@ export async function groupState(group: GroupRow) {
       discussions: reports
         .map((r) => (r.summary as { discussion?: string } | null)?.discussion)
         .filter((d): d is string => Boolean(d)),
+      recoveryLogs: reports.filter(isRecoveryReport).map(recoveryLogView),
     };
   }
   return {

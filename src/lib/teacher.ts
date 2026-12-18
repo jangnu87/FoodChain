@@ -2,7 +2,8 @@
 import { timingSafeEqual } from "node:crypto";
 import { SCENARIOS, revealData } from "./scenarios";
 import { verifyScenario } from "./sim";
-import { ApiError, aiView, longRunLabel, memoView } from "./service";
+import { ApiError, aiView, isRecoveryReport, longRunLabel, memoView, recoveryLogView } from "./service";
+import { direction } from "./sim";
 import { normalizeClassCode, store, storageMode } from "./store";
 import { llmConfigured } from "./llm";
 
@@ -47,11 +48,20 @@ export async function overview(classCodeRaw: unknown) {
       per[sid] = {
         experimentCount: e.length,
         testedTargets: [...new Set(e.map((x) => x.target))],
+        experiments: e.map((x) => ({
+          expNo: x.exp_no,
+          target: x.target,
+          changePct: x.change_pct,
+          up: Object.keys(x.after).filter((id) => id !== x.target && direction(x.before[id], x.after[id]) === "up"),
+          down: Object.keys(x.after).filter((id) => id !== x.target && direction(x.before[id], x.after[id]) === "down"),
+          createdAt: x.created_at,
+        })),
         memoVersions: m.length,
         latestMemo: m.length ? memoView(m[m.length - 1]) : null,
         aiCount: a.length,
         hintLevel: g.hint_level[sid] ?? 1,
         recentAi: a.slice(-5).map(aiView),
+        aiLog: a.map(aiView),
         submissionCount: s.length,
         wrongSubmissions: wrongSubs,
         lastSubmission: s.length
@@ -70,8 +80,9 @@ export async function overview(classCodeRaw: unknown) {
             ? { text: (d.summary as { discussion: string }).discussion, studentName: d.student_name ?? "", updatedAt: d.created_at }
             : null;
         })(),
+        recoveryLogs: SCENARIOS[sid].conservation ? by(reports).filter(isRecoveryReport).map(recoveryLogView) : [],
         reports: by(reports)
-          .filter((r) => r.reflection)
+          .filter((r) => r.reflection && !isRecoveryReport(r))
           .map((r) => ({ reflection: r.reflection, studentName: r.student_name ?? "", createdAt: r.created_at })),
         stuck,
       };
@@ -92,7 +103,12 @@ export async function overview(classCodeRaw: unknown) {
       checked: s.organisms.length * s.allowedChanges.length,
       issues: verifyScenario(s),
     })),
-    answerKeys: Object.values(SCENARIOS).map((s) => ({ scenarioId: s.id, title: s.title, ...revealData(s) })),
+    answerKeys: Object.values(SCENARIOS).map((s) => ({
+      scenarioId: s.id,
+      title: s.title,
+      conservation: Boolean(s.conservation && s.focus),
+      ...revealData(s),
+    })),
   };
 }
 

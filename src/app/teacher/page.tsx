@@ -3,6 +3,8 @@ import Link from "next/link";
 
 import { Fragment, useCallback, useEffect, useState } from "react";
 import FoodWebGraph from "@/components/FoodWebGraph";
+import GroupReport, { type ReportStats } from "@/components/GroupReport";
+import { fmtPct } from "@/lib/recovery";
 import {
   api,
   type AiMessage,
@@ -10,7 +12,7 @@ import {
   type RevealData,
 } from "@/components/client";
 
-interface ScenarioStats {
+interface ScenarioStats extends ReportStats {
   experimentCount: number;
   testedTargets: string[];
   memoVersions: number;
@@ -22,16 +24,11 @@ interface ScenarioStats {
   wrongSubmissions: number;
   lastSubmission: { correct: number; wrong: number; missing: number } | null;
   solved: boolean;
-  longRuns: { option: string; prediction: string; createdAt?: string }[];
-  helpCount: number;
-  mismatchCount: number;
-  discussion: { text: string; studentName?: string; updatedAt?: string } | null;
   reports: {
     reflection: string;
     studentName?: string;
     createdAt?: string;
   }[];
-  stuck: string[];
 }
 
 interface Overview {
@@ -53,7 +50,7 @@ interface Overview {
     checked: number;
     issues: unknown[];
   }[];
-  answerKeys: ({ scenarioId: string; title: string } & RevealData)[];
+  answerKeys: ({ scenarioId: string; title: string; conservation: boolean } & RevealData)[];
 }
 
 const SS_PW = "fw:teacher-pw";
@@ -67,6 +64,7 @@ export default function TeacherPage() {
   const [sid, setSid] = useState("main3");
   const [open, setOpen] = useState<string | null>(null);
   const [auto, setAuto] = useState(true);
+  const [reportOf, setReportOf] = useState<string | null>(null);
 
   const call = useCallback(
     async (
@@ -163,6 +161,8 @@ export default function TeacherPage() {
   const stuckCount = data.groups.filter(
     (g) => g.scenarios[sid]?.stuck.length,
   ).length;
+  const conservation = key.conservation;
+  const reportGroup = data.groups.find((g) => g.id === reportOf);
   const solvedCount = data.groups.filter(
     (g) => g.scenarios[sid]?.solved,
   ).length;
@@ -277,7 +277,7 @@ export default function TeacherPage() {
         <header className="card-head">
           <h2>모둠별 진행 상황</h2>
           <span className="muted small">
-            행을 누르면 메모·AI 대화·토의 결과(자동 수집)를 볼 수 있어요
+            행을 누르면 요약, 📄 보기를 누르면 모둠 리포트 전체(인쇄·PDF 저장 가능)를 볼 수 있어요
           </span>
         </header>
         {data.groups.length === 0 ? (
@@ -295,7 +295,9 @@ export default function TeacherPage() {
                   <th>힌트</th>
                   <th>제출(오답)</th>
                   <th>최근 제출</th>
+                  {conservation && <th>D 탐구</th>}
                   <th>상태</th>
+                  <th>리포트</th>
                 </tr>
               </thead>
               <tbody>
@@ -332,6 +334,12 @@ export default function TeacherPage() {
                             ? `맞음 ${s.lastSubmission.correct} · 틀림 ${s.lastSubmission.wrong} · 빠짐 ${s.lastSubmission.missing}`
                             : "-"}
                         </td>
+                        {conservation && (
+                          <td>
+                            {s.recoveryLogs.length}
+                            {s.recoveryLogs.some((l) => l.focusPct > 0.5) && " 🌱"}
+                          </td>
+                        )}
                         <td>
                           {s.solved ? (
                             <span className="pill">해결 ✅</span>
@@ -346,10 +354,21 @@ export default function TeacherPage() {
                             <span className="muted small">탐구 중</span>
                           )}
                         </td>
+                        <td>
+                          <button
+                            className="btn small"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setReportOf(g.id);
+                            }}
+                          >
+                            📄 보기
+                          </button>
+                        </td>
                       </tr>
                       {isOpen && (
                         <tr className="detail">
-                          <td colSpan={9}>
+                          <td colSpan={conservation ? 11 : 10}>
                             <div className="detail-grid">
                               <div>
                                 <h4>
@@ -397,6 +416,19 @@ export default function TeacherPage() {
                                   {s.mismatchCount}회 · 제출 {s.submissionCount}회
                                   {s.solved ? " · 해결 ✅" : ""}
                                 </p>
+                                {conservation && s.recoveryLogs.length > 0 && (
+                                  <>
+                                    <h4>🐸 D 회복 탐구 기록</h4>
+                                    {s.recoveryLogs.map((l, i) => (
+                                      <p key={i} className="small">
+                                        {l.hypothesis} → #{l.expNo} {label(l.target)}{" "}
+                                        {l.changePct > 0 ? "+" : ""}
+                                        {l.changePct}% → D {fmtPct(l.focusPct)} ·{" "}
+                                        <b>{l.verdictText}</b>
+                                      </p>
+                                    ))}
+                                  </>
+                                )}
                                 {s.discussion && (
                                   <div className="ai-log">
                                     <div className="muted small">
@@ -452,6 +484,19 @@ export default function TeacherPage() {
           </div>
         )}
       </section>
+
+      {reportGroup && reportGroup.scenarios[sid] && (
+        <GroupReport
+          classCode={data.classCode}
+          groupNo={reportGroup.groupNo}
+          members={reportGroup.members ?? []}
+          scenarioTitle={key.title}
+          answerKey={key}
+          conservation={conservation}
+          s={reportGroup.scenarios[sid]}
+          onClose={() => setReportOf(null)}
+        />
+      )}
 
       <div className="two-col">
         <section className="card">

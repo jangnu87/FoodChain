@@ -7,6 +7,7 @@ import RelationBuilder from "@/components/RelationBuilder";
 import { AiPanel, MemoPad } from "@/components/ResearchNotes";
 import RevealPanel from "@/components/RevealPanel";
 import More from "@/components/More";
+import RecoveryLab from "@/components/RecoveryLab";
 import {
   api,
   MODEL_ASSUMPTIONS,
@@ -513,6 +514,19 @@ export default function Home() {
               patch(sid, (s) => ({ ...s, experiments: [...s.experiments, e] }))
             }
           />
+          {conservation && (
+            <RecoveryLab
+              key={`rl-${sid}`}
+              groupId={groupId}
+              state={st}
+              onSaved={(log) =>
+                patch(sid, (s) => ({
+                  ...s,
+                  recoveryLogs: [...(s.recoveryLogs ?? []), log],
+                }))
+              }
+            />
+          )}
           <RelationBuilder
             key={`rel-${sid}`}
             groupId={groupId}
